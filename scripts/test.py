@@ -60,9 +60,10 @@ def main() -> int:
         {
             "GSETTINGS_BACKEND": "memory",
             "PYTHONDONTWRITEBYTECODE": "1",
+            "LIBGL_ALWAYS_SOFTWARE": "1",
         }
     )
-    command = sys.argv[1:] or ["-C", "build", "--print-errorlogs"]
+    command = sys.argv[1:] or ["-C", "build", "--print-errorlogs", "-j1"]
     return subprocess.run(
         ["meson", "test", *command],
         cwd=ROOT,
