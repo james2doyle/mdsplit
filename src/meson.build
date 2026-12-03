@@ -40,6 +40,7 @@ configure_file(
 
 md_split_sources = [
   '__init__.py',
+  'agent_dbus.py',
   'code_highlight.py',
   'document.py',
   'editing.py',
@@ -136,6 +137,42 @@ test('View modes', python3, args: [files('../tests/test_view_modes.py')],
   depends: test_schemas,
   env: test_env)
 test('CLI options', python3, args: [files('../tests/test_cli.py')],
+  depends: test_schemas,
+  env: test_env)
+test('D-Bus surface', find_program('dbus-run-session'),
+  args: ['--', python3.full_path(), files('../tests/test_dbus.py')],
+  depends: test_schemas,
+  env: test_env)
+test('D-Bus help output', find_program('dbus-run-session'),
+  args: ['--', python3.full_path(), files('../tests/test_dbus_help.py')],
+  depends: test_schemas,
+  env: test_env)
+test('Agent1 read-only D-Bus', find_program('dbus-run-session'),
+  args: ['--', python3.full_path(), files('../tests/test_agent_dbus.py')],
+  depends: test_schemas,
+  env: test_env)
+test('Agent1 read-only no side effects', find_program('dbus-run-session'),
+  args: ['--', python3.full_path(), files('../tests/test_agent_dbus_readonly.py')],
+  depends: test_schemas,
+  env: test_env)
+test('Agent1 two-process real-bus', find_program('dbus-run-session'),
+  args: ['--', python3.full_path(), files('../tests/test_agent_dbus_two_process.py')],
+  depends: test_schemas,
+  env: test_env)
+test('Agent1 revision-safe editing', find_program('dbus-run-session'),
+  args: ['--', python3.full_path(), files('../tests/test_agent_dbus_editing.py')],
+  depends: test_schemas,
+  env: test_env)
+test('Agent1 save/export completion', find_program('dbus-run-session'),
+  args: ['--', python3.full_path(), files('../tests/test_agent_dbus_persistence.py')],
+  depends: test_schemas,
+  env: test_env)
+test('Agent1 persistence gap coverage', find_program('dbus-run-session'),
+  args: ['--', python3.full_path(), files('../tests/test_agent_dbus_persistence_gaps.py')],
+  depends: test_schemas,
+  env: test_env)
+test('Agent1 render/external signals', find_program('dbus-run-session'),
+  args: ['--', python3.full_path(), files('../tests/test_agent_dbus_signals.py')],
   depends: test_schemas,
   env: test_env)
 test('List continuation', python3, args: [files('../tests/test_lists.py')],

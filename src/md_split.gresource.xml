@@ -4,6 +4,7 @@
     <file preprocess="xml-stripblanks">preferences-dialog.ui</file>
     <file preprocess="xml-stripblanks">shortcuts-dialog.ui</file>
     <file preprocess="xml-stripblanks">window.ui</file>
+    <file preprocess="xml-stripblanks">agent_dbus.xml</file>
     <file>style.css</file>
     <file alias="demo.md">examples/demo.md</file>
     <file alias="icons/scalable/apps/io.github.james2doyle.MdSplit.svg">data/icons/hicolor/scalable/apps/io.github.james2doyle.MdSplit.svg</file>

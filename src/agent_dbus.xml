@@ -1,0 +1,176 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+MD Split native D-Bus agent interface.
+
+Versioned interface name: io.github.james2doyle.MdSplit.Agent1.
+Object path: /io/github/james2doyle/MdSplit/agent.
+Transport: D-Bus session bus only. No network D-Bus. No shell. No arbitrary
+D-Bus forwarding. No WebKit. No runtime pip. Local file:// only for agent APIs.
+
+All inputs are explicit typed GVariant values; no maybe parameters. Payload
+dictionaries use string keys and variant values where extensibility is useful,
+but required fields are documented here and must not be silently coerced.
+
+Read-only mode:
+- Property ReadOnly indicates whether mutation methods will be rejected.
+- In Agent1 phase 1, no mutation methods are implemented yet; NotSupported is
+  returned for every method while contract/registration are being introduced.
+- ReadOnly defaults to false. MD_SPLIT_AGENT_READ_ONLY=1 can force read-only.
+
+Structured D-Bus errors (never silent no-op):
+- org.freedesktop.DBus.Error.InvalidArgs
+- org.freedesktop.DBus.Error.UnknownObject
+- org.freedesktop.DBus.Error.UnknownMethod
+- org.freedesktop.DBus.Error.NotSupported
+- org.freedesktop.DBus.Error.AccessDenied
+- org.freedesktop.DBus.Error.Failed
+- org.freedesktop.DBus.Error.Timeout
+- io.github.james2doyle.MdSplit.Agent1.Error.NotImplemented
+- io.github.james2doyle.MdSplit.Agent1.Error.Conflict
+- io.github.james2doyle.MdSplit.Agent1.Error.ReadOnly
+- io.github.james2doyle.MdSplit.Agent1.Error.PathDenied
+- io.github.james2doyle.MdSplit.Agent1.Error.Dirty
+
+Concurrency:
+- expected_revision / expected_etag are required for mutation when implemented.
+- Conflict is returned instead of silent reload or overwrite.
+- App work is dispatched on the GTK main loop; no GTK off-thread.
+- Async saves/exports/renders complete with signals or returned operation ids;
+  no false "done".
+-->
+<node name="/io/github/james2doyle/MdSplit/agent">
+  <interface name="io.github.james2doyle.MdSplit.Agent1">
+    <property name="Version" type="u" access="read"/>
+    <property name="ReadOnly" type="b" access="read"/>
+
+    <!-- Observe -->
+    <method name="GetStatus">
+      <arg name="status" type="a{sv}" direction="out"/>
+    </method>
+
+    <method name="ListWindows">
+      <arg name="windows" type="aa{sv}" direction="out"/>
+    </method>
+
+    <method name="GetDocument">
+      <arg name="window_id" type="s" direction="in"/>
+      <arg name="document" type="a{sv}" direction="out"/>
+    </method>
+
+    <method name="GetSelection">
+      <arg name="window_id" type="s" direction="in"/>
+      <arg name="selection" type="a{sv}" direction="out"/>
+    </method>
+
+    <method name="GetRendered">
+      <arg name="window_id" type="s" direction="in"/>
+      <arg name="format" type="s" direction="in"/>
+      <arg name="rendered" type="a{sv}" direction="out"/>
+    </method>
+
+    <!-- Edit. Required window_id. No focus dependency. No hidden dialogs. -->
+    <method name="ReplaceRange">
+      <arg name="window_id" type="s" direction="in"/>
+      <arg name="start" type="u" direction="in"/>
+      <arg name="end" type="u" direction="in"/>
+      <arg name="replacement" type="s" direction="in"/>
+      <arg name="expected_revision" type="u" direction="in"/>
+      <arg name="result" type="a{sv}" direction="out"/>
+    </method>
+
+    <method name="SetText">
+      <arg name="window_id" type="s" direction="in"/>
+      <arg name="text" type="s" direction="in"/>
+      <arg name="expected_revision" type="u" direction="in"/>
+      <arg name="result" type="a{sv}" direction="out"/>
+    </method>
+
+    <method name="ApplyEdit">
+      <arg name="window_id" type="s" direction="in"/>
+      <arg name="edit" type="a{sv}" direction="in"/>
+      <arg name="expected_revision" type="u" direction="in"/>
+      <arg name="result" type="a{sv}" direction="out"/>
+    </method>
+
+    <method name="Undo">
+      <arg name="window_id" type="s" direction="in"/>
+      <arg name="result" type="a{sv}" direction="out"/>
+    </method>
+
+    <method name="Redo">
+      <arg name="window_id" type="s" direction="in"/>
+      <arg name="result" type="a{sv}" direction="out"/>
+    </method>
+
+    <!-- Format. Reuse src.formatting; preview before apply; no dialogs. -->
+    <method name="FormatPreview">
+      <arg name="window_id" type="s" direction="in"/>
+      <arg name="scope" type="s" direction="in"/>
+      <arg name="result" type="a{sv}" direction="out"/>
+    </method>
+
+    <method name="FormatApply">
+      <arg name="window_id" type="s" direction="in"/>
+      <arg name="scope" type="s" direction="in"/>
+      <arg name="expected_revision" type="u" direction="in"/>
+      <arg name="result" type="a{sv}" direction="out"/>
+    </method>
+
+    <!-- Persistence. Agent-safe variants have no file dialogs. -->
+    <method name="Save">
+      <arg name="window_id" type="s" direction="in"/>
+      <arg name="expected_revision" type="u" direction="in"/>
+      <arg name="expected_etag" type="s" direction="in"/>
+      <arg name="result" type="a{sv}" direction="out"/>
+    </method>
+
+    <method name="SaveAs">
+      <arg name="window_id" type="s" direction="in"/>
+      <arg name="output_uri" type="s" direction="in"/>
+      <arg name="overwrite" type="b" direction="in"/>
+      <arg name="expected_revision" type="u" direction="in"/>
+      <arg name="result" type="a{sv}" direction="out"/>
+    </method>
+
+    <method name="ExportHtml">
+      <arg name="window_id" type="s" direction="in"/>
+      <arg name="output_uri" type="s" direction="in"/>
+      <arg name="overwrite" type="b" direction="in"/>
+      <arg name="result" type="a{sv}" direction="out"/>
+    </method>
+
+    <method name="ExportPdf">
+      <arg name="window_id" type="s" direction="in"/>
+      <arg name="output_uri" type="s" direction="in"/>
+      <arg name="overwrite" type="b" direction="in"/>
+      <arg name="result" type="a{sv}" direction="out"/>
+    </method>
+
+    <method name="SetViewMode">
+      <arg name="window_id" type="s" direction="in"/>
+      <arg name="mode" type="s" direction="in"/>
+      <arg name="result" type="a{sv}" direction="out"/>
+    </method>
+
+    <!-- Signals emitted after main-loop state is settled. -->
+    <signal name="DocumentChanged">
+      <arg name="document" type="a{sv}"/>
+    </signal>
+
+    <signal name="RenderFinished">
+      <arg name="render" type="a{sv}"/>
+    </signal>
+
+    <signal name="SaveFinished">
+      <arg name="save" type="a{sv}"/>
+    </signal>
+
+    <signal name="ExternalChange">
+      <arg name="change" type="a{sv}"/>
+    </signal>
+
+    <signal name="OperationFinished">
+      <arg name="operation" type="a{sv}"/>
+    </signal>
+  </interface>
+</node>

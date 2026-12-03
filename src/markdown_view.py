@@ -38,7 +38,12 @@ class MarkdownView(Gtk.ScrolledWindow):
             GObject.SignalFlags.RUN_FIRST,
             None,
             (float,),
-        )
+        ),
+        "render-status": (
+            GObject.SignalFlags.RUN_FIRST,
+            None,
+            (str,),
+        ),
     }
 
     def __init__(self) -> None:
@@ -112,11 +117,13 @@ class MarkdownView(Gtk.ScrolledWindow):
             self._cancel_restore()
             self._clamp.set_child(None)
             self._stack.set_visible_child_name("empty")
+            self.emit("render-status", self.render_status)
             return
         if len(text) > _MAX_PREVIEW_CHARS or text.count("\n") > _MAX_PREVIEW_LINES:
             self._cancel_restore()
             self._clamp.set_child(None)
             self._stack.set_visible_child_name("oversized")
+            self.emit("render-status", self.render_status)
             return
 
         cancellable = Gio.Cancellable()
@@ -136,6 +143,7 @@ class MarkdownView(Gtk.ScrolledWindow):
         self._wait_for_scroll_restore(fraction)
         self._clamp.set_child(content)
         self._stack.set_visible_child_name("content")
+        self.emit("render-status", self.render_status)
 
     def set_paused(self, paused: bool) -> None:
         """Stop rendering and release the widget tree while hidden.
@@ -152,6 +160,7 @@ class MarkdownView(Gtk.ScrolledWindow):
             self._release_content_focus()
             self._clamp.set_child(None)
             self._stack.set_visible_child_name("empty")
+            self.emit("render-status", self.render_status)
 
     def set_remote_images(self, enabled: bool) -> None:
         if enabled == self._remote_images:
@@ -217,6 +226,13 @@ class MarkdownView(Gtk.ScrolledWindow):
     @property
     def renderer(self) -> MarkdownRenderer:
         return self._ensure_renderer()
+
+    @property
+    def render_status(self) -> str:
+        """Current native preview status, without inspecting pixels."""
+        if self._paused:
+            return "paused"
+        return self._stack.get_visible_child_name() or "empty"
 
     def _on_scroll_changed(self, _adjustment) -> None:
         if not self._syncing_scroll and not self._paused:

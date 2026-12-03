@@ -154,6 +154,9 @@ settings.set_string('view-mode', 'source')
 [App] src/main.py (application/actions/icons, session/recent/recovery),
   src/window.py (window/file I/O, search, autosave, file monitor, spell check),
   src/logging_utils.py (known GTK/libenchant warning filter)
+[D-Bus] src/agent_dbus.py (native session-D-Bus Agent1; src/agent_dbus.xml
+  canonical XML; read-only + revision/ETag; `md_split --dbus-help`;
+  docs/dbus.md); registered in src/main.py do_dbus_register; no WebKit
 [Model] src/document.py (text, file, dirty state, counts, reading time),
   src/fileio.py (async I/O)
 [State] src/session.py (session/recent paths), src/recovery.py (drafts/backups),

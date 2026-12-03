@@ -11,7 +11,8 @@ small app stylesheet.
 
 | Module | Responsibility |
 | --- | --- |
-| `src/main.py` | `Adw.Application`, actions, CLI options, icon loading, file activation, session restore, recent files, recovery prompts |
+| `src/main.py` | `Adw.Application`, actions, CLI options, icon loading, file activation, session restore, recent files, recovery prompts; `do_dbus_register`/`do_dbus_unregister`; `md_split --dbus-help` |
+| `src/agent_dbus.py` | Native session-D-Bus `io.github.james2doyle.MdSplit.Agent1` (`src/agent_dbus.xml` canonical XML); read-only + mutation methods; revision/ETag; no hidden dialogs; `render_dbus_help`; see [dbus.md](dbus.md) |
 | `src/window.py` | Window layout, `GtkSource.Buffer`, file dialogs, save queue, preview scheduling, scroll sync, search, autosave, file monitoring, spell-check adapter, threaded exports |
 | `src/document.py` | Headless document model: file, text, saved text, dirty state, ETag, counts |
 | `src/fileio.py` | Headless async UTF-8 load/save, 64 MiB input bound, worker-thread decode, atomic replacement |

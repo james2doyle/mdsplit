@@ -8,6 +8,11 @@ the Flathub repository, not from this repository's development manifest.
 
 - App ID `io.github.james2doyle.MdSplit` matches the desktop file, GSettings schema,
   D-Bus service, GResource prefix, and icon names.
+- Session D-Bus name + D-Bus service + `DBusActivatable=true`; custom
+  `io.github.james2doyle.MdSplit.Agent1` object registered before bus-name
+  acquisition; `md_split --gapplication-service`; `md_split --dbus-help`.
+  No extra `finish-args` filesystem; document portal preserved; no new runtime
+  pip; no network D-Bus; no WebKit/wasm. See [dbus.md](dbus.md).
 - `data/io.github.james2doyle.MdSplit.metainfo.xml.in` has a valid release entry for
   the submitted version and a public screenshot URL that points at the release
   tag.

@@ -58,6 +58,10 @@ flatpak update --user io.github.james2doyle.MdSplit
   scrolling, heading jumps and `/` search in the preview
 - Standalone HTML and styled PDF export, with extension enforcement and
   overwrite confirmation
+- Native D-Bus agent control on the session bus: reused `org.gtk.Actions` /
+  `org.freedesktop.Application` plus custom `io.github.james2doyle.MdSplit.Agent1`;
+  no WebKit, no shell, no arbitrary D-Bus, no runtime pip, read-only mode;
+  `md_split --dbus-help`
 - Command-line view and appearance overrides
 - Open, save and save-as with UTF-8 files
 - Unsaved-change prompts, window geometry and preview state persistence
@@ -165,6 +169,7 @@ md_split --help
 | `--light` | | Force light mode for this run |
 | `--dark` | | Force dark mode for this run |
 | `--new-instance` | | Start a separate process instead of reusing the running instance |
+| `--dbus-help` | | Print the native D-Bus agent API and copy-paste examples, then exit |
 | `-h`, `--help` | | Show the available options |
 
 Examples:
@@ -174,6 +179,50 @@ md_split notes.md
 md_split --preview-only --dark notes.md
 md_split --no-preview --light notes.md
 ```
+
+## D-Bus agent control
+
+MD Split is a native GTK 4 + libadwaita app with **no WebKit, no embedded
+browser and no web runtime**. On the **session D-Bus** (no network D-Bus) it
+exposes existing GTK/GApplication interfaces plus a custom agent API; no shell,
+no arbitrary D-Bus forwarding, no runtime pip, no hidden dialogs, no GUI
+automation, no secrets.
+
+- App id / bus name: `io.github.james2doyle.MdSplit`
+- Application object path: `/io/github/james2doyle/MdSplit`
+- Reused: `org.gtk.Actions`, `org.gtk.Application`, `org.freedesktop.Application`
+  (+ `org.freedesktop.DBus.Properties/Introspectable/Peer`)
+- Custom: `io.github.james2doyle.MdSplit.Agent1` at
+  `/io/github/james2doyle/MdSplit/agent`, version `1`
+- `md_split --gapplication-service` starts service mode; D-Bus service +
+  `DBusActivatable=true`; registered before bus-name acquisition
+
+```sh
+md_split --dbus-help          # printable API + copy-paste examples
+md_split --help               # ordinary CLI options
+```
+
+Print `md_split --dbus-help` for full method signatures, GVariant types,
+signals, structured errors, revision/ETag conflict policy, read-only mode,
+Flatpak/session-bus notes, security and `gdbus` examples. The canonical
+single-source XML is `src/agent_dbus.xml`; see
+[docs/dbus.md](docs/dbus.md).
+
+```sh
+gdbus call --session --dest io.github.james2doyle.MdSplit \
+  --object-path /io/github/james2doyle/MdSplit/agent \
+  --method io.github.james2doyle.MdSplit.Agent1.GetStatus
+```
+
+**Read-only mode:** `MD_SPLIT_AGENT_READ_ONLY=1 md_split` rejects every
+mutation with `io.github.james2doyle.MdSplit.Agent1.Error.ReadOnly`; read-only
+methods still work; no side effects. **Revision/ETag safe:** mutations require
+`expected_revision` (and `expected_etag` for `Save`); `Conflict` instead of
+silent reload/overwrite; `Gio.IOErrorEnum.WRONG_ETAG` maps to `Conflict`.
+**Paths:** local `file://` output only; explicit `overwrite`; atomic replace;
+`PathDenied`. **Flatpak:** session bus + service + `DBusActivatable`; no extra
+filesystem; document portal preserved; no new runtime pip. See
+[docs/security.md](docs/security.md).
 
 ## Export
 

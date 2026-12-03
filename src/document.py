@@ -10,9 +10,10 @@ from __future__ import annotations
 
 import math
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from gettext import gettext as _
 from pathlib import Path
+from uuid import uuid4
 
 import gi
 
@@ -64,6 +65,7 @@ class Document:
     saved_text: str = ""
     etag: str | None = None
     revision: int = 0
+    document_id: str = field(default_factory=lambda: uuid4().hex)
 
     @property
     def is_dirty(self) -> bool:
@@ -134,6 +136,7 @@ class Document:
         self.text = ""
         self.saved_text = ""
         self.revision += 1
+        self.document_id = uuid4().hex
 
     def load(self, text: str, file: Gio.File, etag: str | None = None) -> None:
         self.file = file
@@ -141,6 +144,7 @@ class Document:
         self.text = text
         self.saved_text = text
         self.revision += 1
+        self.document_id = uuid4().hex
 
     def load_demo(self, text: str) -> None:
         """Load bundled content as clean scratch text without a file."""
@@ -149,6 +153,7 @@ class Document:
         self.text = text
         self.saved_text = text
         self.revision += 1
+        self.document_id = uuid4().hex
 
     def mark_saved(
         self,

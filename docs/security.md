@@ -122,6 +122,30 @@ requires an explicit confirmation.
 PDF export requires the optional Cairo binding. The app still starts without
 it; the export action reports an error instead of failing application startup.
 
+## D-Bus agent control
+
+Agent control (see [docs/dbus.md](dbus.md)) is native D-Bus on the **session
+bus only**; no network D-Bus, no shell, no arbitrary D-Bus forwarding, no
+secrets, no screenshots, no hidden dialogs, no GUI automation / synthetic
+input, no external link auto-open, no agent quit, no remote images by default.
+No runtime pip; no WebKit/wasm.
+
+- **Read-only mode** `MD_SPLIT_AGENT_READ_ONLY=1`: every `Agent1` mutation
+  method is rejected with `io.github.james2doyle.MdSplit.Agent1.Error.ReadOnly`
+  before any change; no side effects (no revision/text/ETag/file/view change;
+  no files created); read-only methods unaffected; `ReadOnly` reflects state.
+- **Per-run user permission:** read-only mode is opt-in per process; nothing
+  persisted; mutations require explicit `window_id` + `expected_revision`
+  (+`expected_etag` for `Save`); `Conflict` instead of silent reload/overwrite.
+- **Path policy:** local `file://` only; explicit `overwrite`; atomic replace;
+  parent dirs created; `PathDenied`; document-relative confinement reused;
+  no path escape.
+- **Main loop:** no GTK off-thread; main-loop dispatch; saves serialized;
+  `format-on-save`; `Gio.IOErrorEnum.WRONG_ETAG` → `Conflict`;
+  `Gio.FileMonitor` + `filechanges` preserved; optional pycairo lazily for PDF.
+- Existing `org.gtk.Actions` is reused unchanged; Agent1 read-only does not
+  re-implement or sandbox ordinary GTK actions.
+
 ## Reporting
 
 Please do not publish exploit details in a public issue. Contact the

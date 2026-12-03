@@ -17,6 +17,7 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk
 
 from . import APP_ID, VIEW_MODES, recovery, session
+from .agent_dbus import AgentDBusInterface
 from .logging_utils import install_known_warning_filter
 
 # The window and preferences modules (GtkSource, the Markdown parser and the
@@ -65,6 +66,7 @@ class MdSplitApplication(Adw.Application):
                 "libadwaita 1.9 or newer is required for the shortcuts dialog"
             )
         self._preferences_dialog = None
+        self._agent_dbus: AgentDBusInterface | None = None
         self._cli_view_mode = None
         self._cli_color_scheme = None
         self._session_files: dict[MdSplitWindow, str] = {}
@@ -166,6 +168,10 @@ class MdSplitApplication(Adw.Application):
             ("light", _("Force light mode for this run")),
             ("dark", _("Force dark mode for this run")),
             ("new-instance", _("Start a separate application instance")),
+            (
+                "dbus-help",
+                _("Print native D-Bus agent API and examples, then exit"),
+            ),
         ):
             self.add_main_option(
                 name,
@@ -177,6 +183,12 @@ class MdSplitApplication(Adw.Application):
             )
 
     def _on_handle_local_options(self, _app, options) -> int:
+        if options.contains("dbus-help"):
+            from .agent_dbus import render_dbus_help
+
+            print(render_dbus_help(), end="")
+            return 0
+
         source_only = options.contains("source-only") or options.contains(
             "no-preview"
         )
@@ -227,6 +239,28 @@ class MdSplitApplication(Adw.Application):
     def _on_appearance_changed(self, _settings, _key) -> None:
         self._cli_color_scheme = None
         self._apply_appearance()
+
+    def do_dbus_register(
+        self, connection: Gio.DBusConnection, object_path: str
+    ) -> bool:
+        """Export MD Split agent D-Bus before GApplication acquires its name."""
+        if not Gio.Application.do_dbus_register(
+            self, connection, object_path
+        ):
+            return False
+        self._agent_dbus = AgentDBusInterface(self)
+        return self._agent_dbus.register(
+            connection, object_path.rstrip("/") + "/agent"
+        )
+
+    def do_dbus_unregister(
+        self, connection: Gio.DBusConnection, object_path: str
+    ) -> None:
+        """Remove the custom agent object before GApplication unregisters."""
+        if self._agent_dbus is not None:
+            self._agent_dbus.unregister(connection)
+            self._agent_dbus = None
+        Gio.Application.do_dbus_unregister(self, connection, object_path)
 
     def do_startup(self):
         Adw.Application.do_startup(self)

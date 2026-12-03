@@ -13,6 +13,7 @@ from gettext import gettext as _
 from gettext import ngettext
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
+from uuid import uuid4
 
 import gi
 
@@ -155,6 +156,7 @@ class MdSplitWindow(Adw.ApplicationWindow):
         super().__init__(**kwargs)
         self._settings = Gio.Settings(schema_id=APP_ID)
         self._document = Document()
+        self._agent_window_id = uuid4().hex
         self._loading = False
         self._preview_timeout = 0
         self._language_idle = 0
@@ -182,7 +184,12 @@ class MdSplitWindow(Adw.ApplicationWindow):
         self._load_generation = 0
         self._document_epoch = 0
         self._save_queue: list[
-            tuple[Gio.File, Callable[[], None] | None, int]
+            tuple[
+                Gio.File,
+                Callable[[], None] | None,
+                int,
+                Callable[[Exception], None] | None,
+            ]
         ] = []
         self._save_active = False
         self._destroyed = False
@@ -905,6 +912,12 @@ class MdSplitWindow(Adw.ApplicationWindow):
                     ),
                 ),
                 (
+                    self._preview,
+                    self._preview.connect(
+                        "render-status", self._on_preview_render_status
+                    ),
+                ),
+                (
                     self.editor_scroller.get_vadjustment(),
                     self.editor_scroller.get_vadjustment().connect(
                         "value-changed", self._on_editor_scrolled
@@ -1038,6 +1051,14 @@ class MdSplitWindow(Adw.ApplicationWindow):
 
     def focus_editor(self) -> None:
         self.editor_view.grab_focus()
+
+    @property
+    def agent_window_id(self) -> str:
+        return self._agent_window_id
+
+    @property
+    def agent_document_id(self) -> str:
+        return self._document.document_id
 
     @property
     def preview(self) -> MarkdownView:
@@ -2048,6 +2069,22 @@ class MdSplitWindow(Adw.ApplicationWindow):
         finally:
             self._scroll_guard = False
 
+    def _on_preview_render_status(self, _view, render_status: str) -> None:
+        app = self.get_application()
+        agent = getattr(app, "_agent_dbus", None)
+        if agent is None:
+            return
+        agent._emit_signal(
+            "RenderFinished",
+            {
+                "window_id": GLib.Variant("s", self.agent_window_id),
+                "document_id": GLib.Variant("s", self.agent_document_id),
+                "render_status": GLib.Variant("s", render_status),
+                "revision": GLib.Variant("u", max(0, int(self.document.revision))),
+                "render_revision": GLib.Variant("u", max(0, int(self.document.revision))),
+            },
+        )
+
     def _on_preview_scrolled(self, _view, fraction: float) -> None:
         if (
             self._scroll_guard
@@ -2772,6 +2809,21 @@ class MdSplitWindow(Adw.ApplicationWindow):
         )
         if action == "ignore":
             return
+        agent = getattr(self.get_application(), "_agent_dbus", None)
+        if agent is not None:
+            agent._emit_signal(
+                "ExternalChange",
+                {
+                    "window_id": GLib.Variant("s", self.agent_window_id),
+                    "document_id": GLib.Variant("s", self.agent_document_id),
+                    "kind": GLib.Variant("s", kind),
+                    "action": GLib.Variant("s", action),
+                    "file_uri": GLib.Variant("s", file.get_uri()),
+                    "file_path": GLib.Variant("s", file.get_path() or ""),
+                    "etag": GLib.Variant("s", etag or ""),
+                    "dirty": GLib.Variant("b", bool(self._document.is_dirty)),
+                },
+            )
         if action != "deleted" and etag == self._last_prompted_etag:
             return
         self._last_prompted_etag = etag
@@ -2930,7 +2982,10 @@ class MdSplitWindow(Adw.ApplicationWindow):
             on_loaded()
 
     def _write_file(
-        self, file: Gio.File, callback: Callable[[], None] | None
+        self,
+        file: Gio.File,
+        callback: Callable[[], None] | None,
+        on_failed: Callable[[Exception], None] | None = None,
     ) -> None:
         if (
             not self._destroyed
@@ -2939,7 +2994,9 @@ class MdSplitWindow(Adw.ApplicationWindow):
         ):
             self._format_scope(confirm=False, notify=False, selection=False)
         self._document.set_text(self.get_text())
-        self._save_queue.append((file, callback, self._document_epoch))
+        self._save_queue.append(
+            (file, callback, self._document_epoch, on_failed)
+        )
         self._start_next_save()
 
     def _start_next_save(self) -> None:
@@ -2950,7 +3007,7 @@ class MdSplitWindow(Adw.ApplicationWindow):
         if not self._save_queue:
             return
 
-        requested_file, callback, epoch = self._save_queue.pop(0)
+        requested_file, callback, epoch, on_failed = self._save_queue.pop(0)
         snapshot = self.get_text()
         self._document.set_text(snapshot)
         same_file = (
@@ -2970,6 +3027,7 @@ class MdSplitWindow(Adw.ApplicationWindow):
                 error,
                 etag,
                 callback,
+                on_failed,
             ),
             etag=expected_etag,
         )
@@ -2982,6 +3040,7 @@ class MdSplitWindow(Adw.ApplicationWindow):
         error: Exception | None,
         etag: str | None,
         callback: Callable[[], None] | None,
+        on_failed: Callable[[Exception], None] | None = None,
     ) -> None:
         self._save_active = False
         if self._destroyed or epoch != self._document_epoch:
@@ -2990,6 +3049,8 @@ class MdSplitWindow(Adw.ApplicationWindow):
 
         if error is not None:
             self._save_queue.clear()
+            if on_failed is not None:
+                on_failed(error)
             if _io_error_matches(error, Gio.IOErrorEnum.CANCELLED):
                 return
             if _io_error_matches(error, Gio.IOErrorEnum.WRONG_ETAG):
@@ -3056,6 +3117,7 @@ class MdSplitWindow(Adw.ApplicationWindow):
                         tail[0],
                         carried,
                         tail[2],
+                        tail[3],
                     )
 
         has_queued_save = bool(self._save_queue)

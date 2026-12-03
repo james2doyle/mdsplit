@@ -18,6 +18,7 @@ A native GNOME Markdown editor with a live **GitHub-Flavored Markdown** preview.
 - [x] Optional Vim keybindings for the editor and preview
 - [x] Autosave recovery, session restore and external-change warnings
 - [x] Standalone HTML and styled PDF export
+- [x] Native D-Bus agent control (`io.github.james2doyle.MdSplit.Agent1`)
 - [ ] Your next note
 
 ## Markdown at a glance
@@ -142,6 +143,14 @@ mode:
 Export HTML or a styled PDF from the main menu. Autosave recovery drafts,
 session restore, recent files and optional timestamped backups keep your work
 safe. Spell checking uses libspelling when a system dictionary is available.
+
+## D-Bus agent control
+
+Native session-D-Bus control; no WebKit, no shell, no arbitrary D-Bus, no
+hidden dialogs, no GUI automation. Run **`md_split --dbus-help`** to print the
+full API and examples — app id, object paths, reused `org.gtk.*`, custom
+`io.github.james2doyle.MdSplit.Agent1`, methods, signals, errors,
+revision/ETag safety, save/export, read-only mode, Flatpak and `gdbus`.
 
 ## Security
 
