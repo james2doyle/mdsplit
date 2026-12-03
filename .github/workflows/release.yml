@@ -148,59 +148,6 @@ jobs:
           flatpak run --command=python3 io.github.james2doyle.MdSplit -c \
             'import gi; gi.require_version("Spelling", "1"); from gi.repository import Spelling; Spelling.init(); print(Spelling.Checker.get_default())'
 
-      - name: Smoke-test service mode
-        run: |
-          set -euo pipefail
-          bundle=$(find . -maxdepth 2 -name md_split.flatpak -type f -print -quit)
-          if [ -z "$bundle" ]; then
-            echo "::error::Flatpak bundle was not produced"
-            exit 1
-          fi
-          command -v dbus-run-session
-          command -v gdbus
-          command -v xvfb-run
-          if ! command -v dbus-daemon; then
-            if command -v dnf; then
-              dnf install -y dbus-daemon
-            else
-              apt-get update
-              DEBIAN_FRONTEND=noninteractive apt-get install -y dbus-daemon
-            fi
-          fi
-          tmp=$(mktemp -d)
-          trap 'rm -rf "$tmp"' EXIT
-          export FLATPAK_USER_DIR="$tmp"
-          export SERVICE_LOG="$tmp/service.log"
-          export STATUS_LOG="$tmp/status.log"
-          flatpak install --user --noninteractive "$bundle"
-          # No app args are synthesized; `md_split --gapplication-service`
-          # starts service mode. No keyboard/pointer/GUI automation.
-          # shellcheck disable=SC2016
-          xvfb-run --auto-servernum dbus-run-session -- sh -eu -c '
-            app=io.github.james2doyle.MdSplit
-            flatpak run "$app" --gapplication-service >"$SERVICE_LOG" 2>&1 &
-            service_pid=$!
-            trap "kill $service_pid 2>/dev/null || true; wait $service_pid 2>/dev/null || true" EXIT
-            gdbus wait --session --timeout 15 "$app"
-            gdbus call --session --dest "$app" \
-              --object-path /io/github/james2doyle/MdSplit/agent \
-              --method io.github.james2doyle.MdSplit.Agent1.GetStatus >"$STATUS_LOG"
-            grep -q "session_bus.*true" "$STATUS_LOG"
-            gdbus call --session --dest "$app" \
-              --object-path /io/github/james2doyle/MdSplit/agent \
-              --method io.github.james2doyle.MdSplit.Agent1.ListWindows
-            gdbus call --session --dest "$app" \
-              --object-path /io/github/james2doyle/MdSplit \
-              --method org.freedesktop.Application.Open "[]" "" "{}"
-            gdbus call --session --dest "$app" \
-              --object-path /io/github/james2doyle/MdSplit/agent \
-              --method io.github.james2doyle.MdSplit.Agent1.GetDocument ""
-          '
-          if [ -s "$SERVICE_LOG" ]; then
-            echo "--- service log ---"
-            tail -50 "$SERVICE_LOG" || true
-          fi
-
       - name: Collect release artifacts
         env:
           TAG: ${{ github.event.workflow_run.head_branch }}

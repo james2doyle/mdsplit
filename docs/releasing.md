@@ -241,11 +241,6 @@ The workflow:
 - builds the Flatpak with `--buildtype=release`;
 - installs the built bundle into a temporary `FLATPAK_USER_DIR` and smoke-runs
   `flatpak run io.github.james2doyle.MdSplit --help`;
-- smoke-tests packaged service mode (`md_split --gapplication-service` /
-  `flatpak run io.github.james2doyle.MdSplit --gapplication-service`) under
-  `dbus-run-session` + `xvfb-run`: `gdbus wait`, `Agent1.GetStatus`
-  (`session_bus=true`), `Agent1.ListWindows`, `org.freedesktop.Application.Open`,
-  `Agent1.GetDocument`;
 - builds the AppImage in an Ubuntu 26.04 container with the pinned
   `appimagetool` and type2 runtime, extracts it, checks
   `--appimage-version`, and smoke-runs `AppRun --help` plus an Xvfb launch;

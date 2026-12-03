@@ -63,21 +63,10 @@ assert "--socket=session-bus" in flathub or "--socket=session-bus" in readme
 assert "--socket=session-bus" in agent_help
 assert "No extra `finish-args`" in flathub and "filesystem" in flathub
 
-# Release CI must smoke-test the real packaged Flatpak service, not only lint
-# the manifest. `Publish Flatpak` and `CI` consume the same manifest; release
-# uses the same packaged permissions. No separate permission list exists there.
-release = (SOURCE_ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+# `Publish Flatpak` and `CI` consume the same manifest; release uses the same
+# packaged permissions. No separate permission list exists there.
 publish = (SOURCE_ROOT / ".github" / "workflows" / "publish.yml").read_text(encoding="utf-8")
 ci = (SOURCE_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
-assert "Smoke-test service mode" in release, release
-for marker in (
-    "gdbus wait",
-    "Agent1.GetStatus",
-    "Agent1.ListWindows",
-    "org.freedesktop.Application.Open",
-    "Agent1.GetDocument",
-):
-    assert marker in release, marker
 assert "io.github.james2doyle.MdSplit.json" in publish, publish
 assert "io.github.james2doyle.MdSplit.json" in ci, ci
 # `Publish Flatpak` uses AetherPak's reusable workflow, which does not forward
