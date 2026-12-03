@@ -159,6 +159,14 @@ jobs:
           command -v dbus-run-session
           command -v gdbus
           command -v xvfb-run
+          if ! command -v dbus-daemon; then
+            if command -v dnf; then
+              dnf install -y dbus-daemon
+            else
+              apt-get update
+              DEBIAN_FRONTEND=noninteractive apt-get install -y dbus-daemon
+            fi
+          fi
           tmp=$(mktemp -d)
           trap 'rm -rf "$tmp"' EXIT
           export FLATPAK_USER_DIR="$tmp"
@@ -183,7 +191,7 @@ jobs:
               --method io.github.james2doyle.MdSplit.Agent1.ListWindows
             gdbus call --session --dest "$app" \
               --object-path /io/github/james2doyle/MdSplit \
-              --method org.freedesktop.Application.Open @as [] "" @a{sv} {}
+              --method org.freedesktop.Application.Open "[]" "" "{}"
             gdbus call --session --dest "$app" \
               --object-path /io/github/james2doyle/MdSplit/agent \
               --method io.github.james2doyle.MdSplit.Agent1.GetDocument ""
