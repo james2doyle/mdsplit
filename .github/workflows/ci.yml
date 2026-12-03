@@ -35,6 +35,7 @@ jobs:
             gtk4-devel \
             gtksourceview5 \
             libadwaita-devel \
+            mesa-libGLES \
             meson \
             ninja-build \
             python3-cairo \
