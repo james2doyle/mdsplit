@@ -21,7 +21,7 @@ from src.cli_install import (
     wrapper_text,
 )
 
-tmp = Path(tempfile.mkdtemp(prefix="md-split-cli-install-", dir="/tmp/opencode"))
+tmp = Path(tempfile.mkdtemp(prefix="md-split-cli-install-"))
 home = tmp / "home"
 home.mkdir()
 

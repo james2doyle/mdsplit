@@ -42,6 +42,12 @@ SAFE_ENV = (
 
 
 def main() -> int:
+    # Some tests prefer /tmp/opencode; create it when absent (e.g. CI).
+    try:
+        os.makedirs("/tmp/opencode", exist_ok=True)
+    except OSError:
+        pass
+
     for path in LOG_FILES:
         path.unlink(missing_ok=True)
 
