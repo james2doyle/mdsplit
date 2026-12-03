@@ -4,7 +4,9 @@
 
 from __future__ import annotations
 
+import os
 from gettext import gettext as _
+from pathlib import Path
 
 import gi
 
@@ -16,6 +18,15 @@ gi.require_version("Gio", "2.0")
 from gi.repository import Adw, Gdk, Gio, Gtk
 
 from . import APP_ID, spellcheck
+from .cli_install import (
+    CliInstallError,
+    ForeignCommandError,
+    command_path,
+    install_command,
+    local_bin_on_path,
+    local_bin_path,
+)
+from .window import _flatpak_sandbox
 
 _APPEARANCES = ("system", "light", "dark")
 
@@ -40,6 +51,8 @@ class MdSplitPreferencesDialog(Adw.PreferencesDialog):
     switch_format_on_save = Gtk.Template.Child("switch_format_on_save")
     switch_remote_images = Gtk.Template.Child("switch_remote_images")
     switch_vim_mode = Gtk.Template.Child("switch_vim_mode")
+    install_cli_group = Gtk.Template.Child("install_cli_group")
+    button_install_cli = Gtk.Template.Child("button_install_cli")
 
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
@@ -57,6 +70,11 @@ class MdSplitPreferencesDialog(Adw.PreferencesDialog):
         )
         self.appearance_row.connect(
             "notify::selected", self._on_appearance_selected
+        )
+        # Flatpak needs a friendly host `md_split`; native installs already ship it.
+        self.install_cli_group.set_visible(_flatpak_sandbox())
+        self.button_install_cli.connect(
+            "clicked", self._on_install_cli_clicked
         )
         click = Gtk.GestureClick()
         click.set_button(Gdk.BUTTON_PRIMARY)
@@ -224,6 +242,55 @@ class MdSplitPreferencesDialog(Adw.PreferencesDialog):
         index = self.appearance_row.get_selected()
         if 0 <= index < len(_APPEARANCES):
             self._settings.set_string("appearance", _APPEARANCES[index])
+
+    def _on_install_cli_clicked(self, _button) -> None:
+        """Install `~/.local/bin/md_split` wrapper; never overwrite foreign."""
+        home = os.environ.get("HOME") or os.path.expanduser("~")
+        home_path = Path(home)
+        try:
+            target = install_command(home_path, APP_ID)
+        except ForeignCommandError as error:
+            self._alert_cli_install(
+                _("Command already exists"),
+                _(
+                    "An unrelated `md_split` already exists at {path}. "
+                    "It was left untouched."
+                ).format(path=command_path(home_path)),
+                str(error),
+            )
+            return
+        except CliInstallError as error:
+            self._alert_cli_install(
+                _("Could not install command"),
+                _(
+                    "Failed to write {path}. Check permissions; the app keeps "
+                    "running."
+                ).format(path=command_path(home_path)),
+                str(error),
+            )
+            return
+
+        message = _("Installed command at {path}").format(path=target)
+        if not local_bin_on_path(home_path):
+            message += _(
+                " `~/.local/bin` is not on PATH; add {bin} to your shell PATH."
+            ).format(bin=local_bin_path(home_path))
+        self._show_cli_toast(message)
+
+    def _alert_cli_install(self, heading: str, body: str, detail: str) -> None:
+        dialog = Adw.AlertDialog(heading=heading, body=f"{body}\n\n{detail}")
+        dialog.add_response("close", _("Close"))
+        dialog.set_close_response("close")
+        dialog.set_default_response("close")
+        dialog.present(self)
+
+    def _show_cli_toast(self, message: str) -> None:
+        app = self.get_application()
+        window = app.props.active_window if app is not None else None
+        if window is not None and hasattr(window, "_show_toast"):
+            window._show_toast(message)
+        else:
+            self._alert_cli_install(_("Command installed"), message, "")
 
     def _on_background_clicked(
         self, _gesture, _n_press: int, x: float, y: float

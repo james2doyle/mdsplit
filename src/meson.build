@@ -41,6 +41,7 @@ configure_file(
 md_split_sources = [
   '__init__.py',
   'agent_dbus.py',
+  'cli_install.py',
   'code_highlight.py',
   'document.py',
   'editing.py',
@@ -138,6 +139,8 @@ test('View modes', python3, args: [files('../tests/test_view_modes.py')],
   env: test_env)
 test('CLI options', python3, args: [files('../tests/test_cli.py')],
   depends: test_schemas,
+  env: test_env)
+test('CLI install', python3, args: [files('../tests/test_cli_install.py')],
   env: test_env)
 test('D-Bus surface', find_program('dbus-run-session'),
   args: ['--', python3.full_path(), files('../tests/test_dbus.py')],

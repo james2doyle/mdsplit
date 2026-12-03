@@ -6,6 +6,7 @@ data/io.github.james2doyle.MdSplit.desktop.in
 data/io.github.james2doyle.MdSplit.gschema.xml
 data/io.github.james2doyle.MdSplit.metainfo.xml.in
 src/agent_dbus.py
+src/cli_install.py
 src/document.py
 src/exporting.py
 src/fileio.py

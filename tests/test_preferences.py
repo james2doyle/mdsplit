@@ -191,6 +191,43 @@ while GLib.MainContext.default().iteration(False):
     pass
 assert app._preferences_dialog is None
 
+# --- Flatpak `md_split` command install row ---------------------------
+import tempfile  # noqa: E402
+
+from src import APP_ID  # noqa: E402
+from src.preferences import MdSplitPreferencesDialog  # noqa: E402
+
+os.environ["FLATPAK_ID"] = APP_ID
+tmp_home = tempfile.mkdtemp(dir="/tmp/opencode")
+old_home = os.environ.get("HOME")
+os.environ["HOME"] = tmp_home
+try:
+    dialog = MdSplitPreferencesDialog()
+    dialog.present(parent)
+    while GLib.MainContext.default().iteration(False):
+        pass
+    assert wait_for(lambda: dialog.install_cli_group.get_visible())
+    assert dialog.button_install_cli.get_visible()
+
+    dialog.button_install_cli.emit("clicked")
+    while GLib.MainContext.default().iteration(False):
+        pass
+    installed = os.path.join(tmp_home, ".local", "bin", "md_split")
+    assert wait_for(lambda: os.path.exists(installed)), installed
+    with open(installed, encoding="utf-8") as handle:
+        body = handle.read()
+    assert body.startswith("#!/bin/sh\nexec flatpak run " + APP_ID)
+    assert '"$@"' in body
+    assert os.stat(installed).st_mode & 0o111
+
+    dialog.close()
+    while GLib.MainContext.default().iteration(False):
+        pass
+finally:
+    os.environ.pop("FLATPAK_ID", None)
+    if old_home is not None:
+        os.environ["HOME"] = old_home
+
 parent._force_close = True
 parent.destroy()
 while GLib.MainContext.default().iteration(False):

@@ -29,6 +29,12 @@ update picks it up:
 flatpak update --user io.github.james2doyle.MdSplit
 ```
 
+For a friendly `md_split` command on `~/.local/bin`, use **Preferences →
+Command line → Install `md_split` command** (Flatpak). It writes an atomic
+`flatpak run io.github.james2doyle.MdSplit "$@"` wrapper; `md_split --help`,
+`md_split --dbus-help` and `md_split --gapplication-service` work; see
+[docs/troubleshooting.md](docs/troubleshooting.md).
+
 ## Features
 
 - Split view with a GtkSourceView editor and a native live preview

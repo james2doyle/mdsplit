@@ -142,6 +142,26 @@ Then restart the app and pass the absolute path. Without that access Flatpak
 cannot see the file even though it exists on the host; the app reports a
 sandbox permission error instead of the raw `g-io-error-quark` message.
 
+## Friendly `md_split` command (Flatpak)
+
+Flatpak exports the app ID, not a `md_split` name. In **Preferences → Command
+line → Install `md_split` command** (Flatpak only), install an executable
+`~/.local/bin/md_split` wrapper:
+
+```sh
+#!/bin/sh
+exec flatpak run io.github.james2doyle.MdSplit "$@"
+```
+
+`md_split README.md` then works from a directory under `$HOME`; outside-home
+paths still follow the Flatpak access rules above. `md_split --dbus-help`,
+`md_split --help`, `md_split --gapplication-service`, file args and env
+(incl. `MD_SPLIT_AGENT_READ_ONLY=1`) pass through unchanged; D-Bus identity is
+unchanged. `~/.local/bin` is created; the wrapper is written atomically, mode
+0755; an unrelated existing `md_split` is never overwritten; re-running updates
+our wrapper; permission/write failures show an error and the app keeps running.
+Add `~/.local/bin` to `PATH` if it isn't already. See [docs/dbus.md](dbus.md).
+
 ## PDF export fails
 
 PDF export uses the optional Cairo/Pango bindings. If pycairo is unavailable,

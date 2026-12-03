@@ -102,6 +102,22 @@ template $MdSplitPreferencesDialog: Adw.PreferencesDialog {
       }
     }
 
+    Adw.PreferencesGroup install_cli_group {
+      title: _("Command line");
+      description: _("Create a friendly `md_split` command for the terminal. Prints full D-Bus API with `md_split --dbus-help`.");
+
+      Adw.ActionRow {
+        title: _("Install `md_split` command");
+        subtitle: _("Create ~/.local/bin/md_split (`flatpak run` wrapper); not on PATH? add ~/.local/bin. Passes all args, including `md_split --dbus-help`, `md_split --help`, `md_split --gapplication-service`, and MD_SPLIT_AGENT_READ_ONLY.");
+
+        [suffix]
+        Gtk.Button button_install_cli {
+          label: _("Install");
+          valign: center;
+        }
+      }
+    }
+
     Adw.PreferencesGroup {
       title: _("Preview");
 
