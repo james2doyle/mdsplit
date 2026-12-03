@@ -189,6 +189,7 @@ def run_checks():
 
         # ---- a save dropped by a document change answers, never hangs ----
         def capture_write_file(file, callback, on_failed=None, on_abandoned=None):
+            assert on_abandoned is not None
             on_abandoned("the document changed", None)
 
         original_write_file = window._write_file

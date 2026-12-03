@@ -24,7 +24,7 @@
 
   <screenshots>
     <screenshot type="default">
-      <image type="source" width="1150" height="770">https://raw.githubusercontent.com/james2doyle/mdsplit/v1.9.2/docs/screenshot.png</image>
+      <image type="source" width="1150" height="770">https://raw.githubusercontent.com/james2doyle/mdsplit/v1.9.3/docs/screenshot.png</image>
       <caption>Markdown source and rendered preview side by side</caption>
     </screenshot>
   </screenshots>
@@ -70,6 +70,18 @@
   </branding>
 
   <releases>
+    <release version="1.9.3" date="2026-12-03">
+      <description translate="no">
+        <p>Agent D-Bus contract polish: preview-only agent windows, answered saves, and documented payload keys.</p>
+        <ul>
+          <li>The first window-scoped `Agent1` call switches that window to preview-only; it happens once per window, never overrides an explicit `SetViewMode`, does not change the `view-mode` setting, and is skipped in read-only mode.</li>
+          <li>`Save`/`SaveAs` dropped by a document change now answer with `Agent1.Error.Conflict` instead of leaving the call waiting for a D-Bus timeout.</li>
+          <li>Read-only methods that fail report `org.freedesktop.DBus.Error.Failed`; unreachable `Agent1.Error.Dirty` and `Agent1.Error.NotImplemented` are removed, and `SetViewMode` no longer rewrites the `view-mode` setting.</li>
+          <li>Payload keys for every method and signal are documented in the `src/agent_dbus.xml` annotations and printed by `md_split --dbus-help`; `GetRendered` reports `native_widget_tree` accurately.</li>
+          <li>Docs: troubleshooting for the Flatpak `bwrap` document-portal source-path error, and `docs/dbus.md` updated for the behavior above.</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.9.2" date="2026-12-03">
       <description translate="no">
         <p>Fix Flatpak D-Bus service mode (issue #3).</p>
