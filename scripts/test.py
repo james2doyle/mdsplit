@@ -61,6 +61,7 @@ def main() -> int:
             "GSETTINGS_BACKEND": "memory",
             "PYTHONDONTWRITEBYTECODE": "1",
             "LIBGL_ALWAYS_SOFTWARE": "1",
+            "GDK_BACKEND": "x11",
         }
     )
     command = sys.argv[1:] or ["-C", "build", "--print-errorlogs", "-j1"]
