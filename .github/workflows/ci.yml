@@ -28,6 +28,7 @@ jobs:
             appstream \
             blueprint-compiler \
             dbus \
+            dbus-daemon \
             desktop-file-utils \
             gettext \
             glib2-devel \
