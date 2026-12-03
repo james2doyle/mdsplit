@@ -24,7 +24,7 @@
 
   <screenshots>
     <screenshot type="default">
-      <image type="source" width="1150" height="770">https://raw.githubusercontent.com/james2doyle/mdsplit/v1.9.0/docs/screenshot.png</image>
+      <image type="source" width="1150" height="770">https://raw.githubusercontent.com/james2doyle/mdsplit/v1.9.1/docs/screenshot.png</image>
       <caption>Markdown source and rendered preview side by side</caption>
     </screenshot>
   </screenshots>
@@ -70,6 +70,16 @@
   </branding>
 
   <releases>
+    <release version="1.9.1" date="2026-12-03">
+      <description translate="no">
+        <p>CLI install polish and release tooling.</p>
+        <ul>
+          <li>`md_split` CLI installer now shows visible feedback (toast, with dialog fallback) and detects an already-installed wrapper, switching the button to Update; foreign `md_split` commands are never overwritten.</li>
+          <li>CI: install `mesa-libGLES` for headless GTK tests; `dbus-run-session` optional with D-Bus tests skipped when absent; `dbus-daemon` added.</li>
+          <li>Tests: serial `meson test -j1`, software rendering, X11 backend, portable temp dirs. No API, D-Bus, or packaging changes.</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.9.0" date="2026-12-03">
       <description translate="no">
         <p>Native D-Bus agent control and a Flatpak `md_split` command installer.</p>
