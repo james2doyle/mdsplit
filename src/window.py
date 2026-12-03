@@ -189,6 +189,7 @@ class MdSplitWindow(Adw.ApplicationWindow):
                 Callable[[], None] | None,
                 int,
                 Callable[[Exception], None] | None,
+                Callable[[str, Exception | None], None] | None,
             ]
         ] = []
         self._save_active = False
@@ -2595,7 +2596,7 @@ class MdSplitWindow(Adw.ApplicationWindow):
         self._load_generation += 1
         self._cancel_load()
         self._stop_file_monitor()
-        self._save_queue.clear()
+        self._abandon_queued_saves("the document changed")
         self.editor_view.set_editable(True)
 
     def _draft_key(self) -> str:
@@ -2901,7 +2902,7 @@ class MdSplitWindow(Adw.ApplicationWindow):
 
     def _load_file(self, file: Gio.File, on_loaded=None) -> None:
         self._document_epoch += 1
-        self._save_queue.clear()
+        self._abandon_queued_saves("another document was opened")
         self._stop_file_monitor()
         self._load_generation += 1
         generation = self._load_generation
@@ -2965,7 +2966,7 @@ class MdSplitWindow(Adw.ApplicationWindow):
         # Invalidate saves started against the previous document while this
         # load was pending.
         self._document_epoch += 1
-        self._save_queue.clear()
+        self._abandon_queued_saves("another document was opened")
         self._document.load(text, requested_file, etag)
         self._set_buffer_text(text)
         self._start_file_monitor(requested_file)
@@ -2981,11 +2982,34 @@ class MdSplitWindow(Adw.ApplicationWindow):
         if on_loaded is not None:
             on_loaded()
 
+    @staticmethod
+    def _abandon_save_entry(
+        entry: tuple[
+            Gio.File,
+            Callable[[], None] | None,
+            int,
+            Callable[[Exception], None] | None,
+            Callable[[str, Exception | None], None] | None,
+        ],
+        reason: str,
+    ) -> None:
+        """Tell a queued save's owner that it will never complete."""
+        on_abandoned = entry[4]
+        if on_abandoned is not None:
+            on_abandoned(reason, None)
+
+    def _abandon_queued_saves(self, reason: str) -> None:
+        """Answer every queued save owner, then drop the queue."""
+        for entry in list(self._save_queue):
+            self._abandon_save_entry(entry, reason)
+        self._save_queue.clear()
+
     def _write_file(
         self,
         file: Gio.File,
         callback: Callable[[], None] | None,
         on_failed: Callable[[Exception], None] | None = None,
+        on_abandoned: Callable[[str, Exception | None], None] | None = None,
     ) -> None:
         if (
             not self._destroyed
@@ -2995,7 +3019,7 @@ class MdSplitWindow(Adw.ApplicationWindow):
             self._format_scope(confirm=False, notify=False, selection=False)
         self._document.set_text(self.get_text())
         self._save_queue.append(
-            (file, callback, self._document_epoch, on_failed)
+            (file, callback, self._document_epoch, on_failed, on_abandoned)
         )
         self._start_next_save()
 
@@ -3003,11 +3027,15 @@ class MdSplitWindow(Adw.ApplicationWindow):
         if self._save_active:
             return
         while self._save_queue and self._save_queue[0][2] != self._document_epoch:
-            self._save_queue.pop(0)
+            self._abandon_save_entry(
+                self._save_queue.pop(0), "the document changed"
+            )
         if not self._save_queue:
             return
 
-        requested_file, callback, epoch, on_failed = self._save_queue.pop(0)
+        requested_file, callback, epoch, on_failed, on_abandoned = (
+            self._save_queue.pop(0)
+        )
         snapshot = self.get_text()
         self._document.set_text(snapshot)
         same_file = (
@@ -3028,6 +3056,7 @@ class MdSplitWindow(Adw.ApplicationWindow):
                 etag,
                 callback,
                 on_failed,
+                on_abandoned,
             ),
             etag=expected_etag,
         )
@@ -3041,14 +3070,17 @@ class MdSplitWindow(Adw.ApplicationWindow):
         etag: str | None,
         callback: Callable[[], None] | None,
         on_failed: Callable[[Exception], None] | None = None,
+        on_abandoned: Callable[[str, Exception | None], None] | None = None,
     ) -> None:
         self._save_active = False
         if self._destroyed or epoch != self._document_epoch:
+            if on_abandoned is not None:
+                on_abandoned("the document changed", error)
             self._start_next_save()
             return
 
         if error is not None:
-            self._save_queue.clear()
+            self._abandon_queued_saves("an earlier save failed")
             if on_failed is not None:
                 on_failed(error)
             if _io_error_matches(error, Gio.IOErrorEnum.CANCELLED):
@@ -3118,6 +3150,7 @@ class MdSplitWindow(Adw.ApplicationWindow):
                         carried,
                         tail[2],
                         tail[3],
+                        tail[4],
                     )
 
         has_queued_save = bool(self._save_queue)

@@ -46,11 +46,9 @@ ORG_GTK_ACTIONS_IFACE = "org.gtk.Actions"
 ORG_GTK_APPLICATION_IFACE = "org.gtk.Application"
 ORG_FDO_APPLICATION_IFACE = "org.freedesktop.Application"
 
-NOT_IMPLEMENTED_ERROR = f"{AGENT_INTERFACE_NAME}.Error.NotImplemented"
 CONFLICT_ERROR = f"{AGENT_INTERFACE_NAME}.Error.Conflict"
 READ_ONLY_ERROR = f"{AGENT_INTERFACE_NAME}.Error.ReadOnly"
 PATH_DENIED_ERROR = f"{AGENT_INTERFACE_NAME}.Error.PathDenied"
-DIRTY_ERROR = f"{AGENT_INTERFACE_NAME}.Error.Dirty"
 
 READ_ONLY_ENV = "MD_SPLIT_AGENT_READ_ONLY"
 _TRUE_VALUES = {"1", "true", "yes", "on"}
@@ -58,7 +56,6 @@ _TRUE_VALUES = {"1", "true", "yes", "on"}
 ORG_DBUS_INVALID_ARGS = "org.freedesktop.DBus.Error.InvalidArgs"
 ORG_DBUS_UNKNOWN_OBJECT = "org.freedesktop.DBus.Error.UnknownObject"
 ORG_DBUS_UNKNOWN_METHOD = "org.freedesktop.DBus.Error.UnknownMethod"
-ORG_DBUS_NOT_SUPPORTED = "org.freedesktop.DBus.Error.NotSupported"
 ORG_DBUS_FAILED = "org.freedesktop.DBus.Error.Failed"
 ORG_DBUS_TIMEOUT = "org.freedesktop.DBus.Error.Timeout"
 
@@ -173,13 +170,6 @@ class AgentDBusInterface:
         parameters: GLib.Variant,
         invocation: Gio.DBusMethodInvocation,
     ) -> None:
-        if method_name not in READ_ONLY_METHODS | MUTATION_METHODS:
-            invocation.return_dbus_error(
-                NOT_IMPLEMENTED_ERROR,
-                f"Agent1 method {method_name} is not implemented yet",
-            )
-            return
-
         if method_name in MUTATION_METHODS:
             self._on_mutation(method_name, parameters, invocation)
             return
@@ -230,9 +220,9 @@ class AgentDBusInterface:
         except ValueError as error:
             invocation.return_dbus_error(ORG_DBUS_INVALID_ARGS, str(error))
         except GLib.Error as error:
-            invocation.return_dbus_error(ORG_DBUS_NOT_SUPPORTED, error.message)
+            invocation.return_dbus_error(ORG_DBUS_FAILED, error.message)
         except Exception as error:  # noqa: BLE001 - structured D-Bus boundary
-            invocation.return_dbus_error(NOT_IMPLEMENTED_ERROR, str(error))
+            invocation.return_dbus_error(ORG_DBUS_FAILED, str(error))
 
     def _on_mutation(
         self,
@@ -250,7 +240,10 @@ class AgentDBusInterface:
 
         try:
             values = parameters.unpack()
-            window = self._find_window(_window_id_from(values))
+            window = self._find_window(
+                _window_id_from(values),
+                auto_preview=method_name != "SetViewMode",
+            )
             if method_name == "ReplaceRange":
                 result = self._apply_replace_range(window, values)
             elif method_name == "SetText":
@@ -447,7 +440,9 @@ class AgentDBusInterface:
         if mode not in {"both", "source", "preview"}:
             raise ValueError("mode must be one of 'both', 'source', 'preview'")
         before_revision = window.document.revision
-        window.set_view_mode(mode, persist=True)
+        # Agent view changes stay in this window; the user's `view-mode`
+        # setting is not rewritten.
+        window.set_view_mode(mode, persist=False)
         return self._agent_result(
             window,
             changed=True,
@@ -482,8 +477,13 @@ class AgentDBusInterface:
 
             before_revision = window.document.revision
             format_on_save = window.settings.get_boolean("format-on-save")
+            answered = False
 
             def finished() -> None:
+                nonlocal answered
+                if answered:
+                    return
+                answered = True
                 result = self._agent_persistence_result(
                     window,
                     kind=method_name,
@@ -497,13 +497,30 @@ class AgentDBusInterface:
                 self._emit_signal("OperationFinished", result)
 
             def failed(error: Exception) -> None:
+                nonlocal answered
+                if answered:
+                    return
+                answered = True
                 conflict = _is_wrong_etag(error)
                 invocation.return_dbus_error(
                     CONFLICT_ERROR if conflict else ORG_DBUS_FAILED,
                     str(error),
                 )
 
-            window._write_file(output, finished, failed)
+            def abandoned(reason: str, error: Exception | None = None) -> None:
+                """Answer instead of leaving the caller waiting on a dropped save."""
+                nonlocal answered
+                if answered:
+                    return
+                answered = True
+                if error is not None:
+                    invocation.return_dbus_error(ORG_DBUS_FAILED, str(error))
+                else:
+                    invocation.return_dbus_error(
+                        CONFLICT_ERROR, f"save abandoned: {reason}"
+                    )
+
+            window._write_file(output, finished, failed, abandoned)
         except _Conflict as error:
             invocation.return_dbus_error(CONFLICT_ERROR, str(error))
         except _PathDenied as error:
@@ -750,11 +767,29 @@ class AgentDBusInterface:
             if getattr(window, "agent_window_id", None)
         ]
 
-    def _find_window(self, window_id: str) -> MdSplitWindow:
+    def _find_window(
+        self, window_id: str, *, auto_preview: bool = True
+    ) -> MdSplitWindow:
         for window in self._windows():
             if window.agent_window_id == window_id:
+                if auto_preview:
+                    self._ensure_preview_only(window)
                 return window
         raise _UnknownWindow(window_id)
+
+    def _ensure_preview_only(self, window: MdSplitWindow) -> None:
+        """Show only the preview pane the first time an agent drives a window.
+
+        The source pane is not relevant to an agent, so the first window-scoped
+        call switches that window to preview-only, once. An explicit
+        `SetViewMode` is never overridden, and read-only mode is left alone
+        because it promises no view change.
+        """
+        if self._read_only or getattr(window, "_agent_preview_applied", False):
+            return
+        window._agent_preview_applied = True
+        if window.view_mode != "preview":
+            window.set_view_mode("preview", persist=False)
 
     def _list_windows(self) -> list[dict[str, GLib.Variant]]:
         active = self._app.props.active_window
@@ -935,7 +970,9 @@ class AgentDBusInterface:
             "render_status": _s(window.preview.render_status),
             "render_revision": _u(document.revision),
             "revision": _u(document.revision),
-            "native_widget_tree": _b(rendered_format != "html"),
+            # The on-screen preview is always a native GTK widget tree; this
+            # payload is text, never a screenshot of it.
+            "native_widget_tree": _b(True),
             "screenshot": _b(False),
         }
 
@@ -1182,6 +1219,17 @@ def _signature_line(arg: Gio.DBusArgInfo) -> str:
     return f"{arg.name} {arg.signature}"
 
 
+PAYLOAD_ANNOTATION = "org.freedesktop.DBus.Description"
+
+
+def _annotation_value(info: Gio.DBusMethodInfo | Gio.DBusSignalInfo) -> str:
+    """Return the packaged payload-key description for a method or signal."""
+    for annotation in info.annotations or []:
+        if annotation.key == PAYLOAD_ANNOTATION:
+            return annotation.value or ""
+    return ""
+
+
 def render_dbus_help() -> str:
     """Printable, translatable D-Bus agent help generated from canonical XML.
 
@@ -1230,12 +1278,24 @@ def render_dbus_help() -> str:
         lines.append(f"  {method.name} [{tag}]")
         lines.append(f"    in: {ins}")
         lines.append(f"    out: {outs}")
+        payload = _annotation_value(method)
+        if payload:
+            lines.append(f"    {_('payload')}: {payload}")
     lines.append("")
 
-    lines.append(_("Signals (no payloads are hidden; `a{sv}` payloads documented in canonical XML)"))
+    lines.append(_("View mode"))
+    lines.append(_("  The first window-scoped call switches that window to preview-only; the source pane is not relevant to an agent."))
+    lines.append(_("  It happens once per window and does not change the view-mode setting. An explicit SetViewMode is never overridden."))
+    lines.append(_("  Read-only mode never changes the view."))
+    lines.append("")
+
+    lines.append(_("Signals (no payloads are hidden; `a{sv}` payload keys are in the canonical XML annotations)"))
     for signal in info.signals:
         args = ", ".join(_signature_line(a) for a in signal.args) or _("(no args)")
         lines.append(f"  {signal.name}: {args}")
+        payload = _annotation_value(signal)
+        if payload:
+            lines.append(f"    {_('payload')}: {payload}")
     lines.append("")
 
     lines.append(_("Structured errors (org.freedesktop.DBus.Error.* plus Agent1.Error.*)"))
@@ -1247,13 +1307,13 @@ def render_dbus_help() -> str:
         "org.freedesktop.DBus.Error.AccessDenied",
         "org.freedesktop.DBus.Error.Failed",
         "org.freedesktop.DBus.Error.Timeout",
-        NOT_IMPLEMENTED_ERROR,
         CONFLICT_ERROR,
         READ_ONLY_ERROR,
         PATH_DENIED_ERROR,
-        DIRTY_ERROR,
     ):
         lines.append(f"  {error}")
+    lines.append("")
+    lines.append(_("  Undeclared method names are rejected by GDBus with org.freedesktop.DBus.Error.UnknownMethod."))
     lines.append("")
 
     lines.append(_("Revision / ETag / conflict policy"))

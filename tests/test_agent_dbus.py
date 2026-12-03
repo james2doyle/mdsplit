@@ -100,7 +100,11 @@ def run_assertions():
         assert doc["text"] == "# Title\n\nHello **world**"
         assert doc["saved_text"] == ""
         assert doc["dirty"] is True
-        assert doc["view_mode"] == "both"
+        # the first window-scoped agent call switches the window to preview-only
+        assert doc["view_mode"] == "preview"
+        assert not window.editor_pane.get_visible()
+        assert window.preview_container.get_visible()
+        assert app.settings.get_string("view-mode") == "both"
         assert doc["word_count"] == 3
         assert doc["character_count"] == len("# Title\n\nHello **world**")
 

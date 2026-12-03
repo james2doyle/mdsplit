@@ -83,13 +83,32 @@ for error in (
     "org.freedesktop.DBus.Error.AccessDenied",
     "org.freedesktop.DBus.Error.Failed",
     "org.freedesktop.DBus.Error.Timeout",
-    f"{AGENT_INTERFACE_NAME}.Error.NotImplemented",
     f"{AGENT_INTERFACE_NAME}.Error.Conflict",
     READ_ONLY_ERROR,
     f"{AGENT_INTERFACE_NAME}.Error.PathDenied",
-    f"{AGENT_INTERFACE_NAME}.Error.Dirty",
 ):
     assert error in text, error
+
+# unreachable error names are no longer advertised
+for removed in (
+    f"{AGENT_INTERFACE_NAME}.Error.NotImplemented",
+    f"{AGENT_INTERFACE_NAME}.Error.Dirty",
+):
+    assert removed not in text, removed
+
+# payload keys are generated from the canonical XML annotations
+for key in (
+    "active_window_id",
+    "read_only_env",
+    "render_status",
+    "changed_lines",
+    "requires_confirmation",
+    "last_prompted_etag",
+    "native_widget_tree",
+    "formatted_on_save",
+    "render_revision",
+):
+    assert key in text, key
 
 # revision / ETag / conflict policy + read-only + safety + Flatpak/session bus
 for needle in (

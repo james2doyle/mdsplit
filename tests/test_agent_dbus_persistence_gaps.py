@@ -187,6 +187,61 @@ def run_checks():
         )
         assert message is not None and "PathDenied" in message, message
 
+        # ---- a save dropped by a document change answers, never hangs ----
+        def capture_write_file(file, callback, on_failed=None, on_abandoned=None):
+            on_abandoned("the document changed", None)
+
+        original_write_file = window._write_file
+        window._write_file = capture_write_file
+        try:
+            rev = revision(window_id)
+            message = call_error("Save", GLib.Variant("(sus)", (window_id, rev, "")))
+        finally:
+            window._write_file = original_write_file
+        assert message is not None and CONFLICT in message, message
+        assert "abandoned" in message, message
+
+        # ---- SetViewMode stays in the window, setting untouched ---------
+        setting_before = app.settings.get_string("view-mode")
+        mode_result = call("SetViewMode", GLib.Variant("(ss)", (window_id, "preview")))
+        assert mode_result["view_mode"] == "preview"
+        assert app.settings.get_string("view-mode") == setting_before
+        # an explicit mode wins and is not flipped back by later agent calls
+        source_result = call("SetViewMode", GLib.Variant("(ss)", (window_id, "source")))
+        assert source_result["view_mode"] == "source"
+        call("GetDocument", GLib.Variant("(s)", (window_id,)))
+        assert window.view_mode == "source"
+        window.set_view_mode("source", persist=False)
+
+        # ---- a failing read-only method reports Failed -------------------
+        import src.agent_dbus as agent_dbus_module
+
+        original_render_html = agent_dbus_module.render_html
+
+        def raise_glib_error(*_args, **_kwargs):
+            raise GLib.Error.new_literal(
+                Gio.dbus_error_quark(), "boom", Gio.DBusError.FAILED
+            )
+
+        def raise_runtime_error(*_args, **_kwargs):
+            raise RuntimeError("boom")
+
+        for raiser, label in (
+            (raise_glib_error, "glib"),
+            (raise_runtime_error, "runtime"),
+        ):
+            agent_dbus_module.render_html = raiser
+            try:
+                message = call_error(
+                    "GetRendered", GLib.Variant("(ss)", (window_id, "html"))
+                )
+            finally:
+                agent_dbus_module.render_html = original_render_html
+            assert message is not None, label
+            assert ORG_DBUS_FAILED in message, (label, message)
+            assert "NotSupported" not in message, (label, message)
+            assert "NotImplemented" not in message, (label, message)
+
         # ---- emitted Agent1 signals ------------------------------------
         seen: dict[str, dict] = {}
         got = threading.Event()

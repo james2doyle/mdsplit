@@ -8,14 +8,15 @@ Transport: D-Bus session bus only. No network D-Bus. No shell. No arbitrary
 D-Bus forwarding. No WebKit. No runtime pip. Local file:// only for agent APIs.
 
 All inputs are explicit typed GVariant values; no maybe parameters. Payload
-dictionaries use string keys and variant values where extensibility is useful,
-but required fields are documented here and must not be silently coerced.
+dictionaries use string keys and variant values where extensibility is useful.
+The keys of every payload are listed in the org.freedesktop.DBus.Description
+annotation of its method or signal, so the generated help and plain
+introspection both show them. Required fields must not be silently coerced.
 
 Read-only mode:
 - Property ReadOnly indicates whether mutation methods will be rejected.
-- In Agent1 phase 1, no mutation methods are implemented yet; NotSupported is
-  returned for every method while contract/registration are being introduced.
-- ReadOnly defaults to false. MD_SPLIT_AGENT_READ_ONLY=1 can force read-only.
+- Every method below is implemented. MD_SPLIT_AGENT_READ_ONLY=1 forces
+  read-only and rejects every mutation before any change is made.
 
 Structured D-Bus errors (never silent no-op):
 - org.freedesktop.DBus.Error.InvalidArgs
@@ -25,18 +26,16 @@ Structured D-Bus errors (never silent no-op):
 - org.freedesktop.DBus.Error.AccessDenied
 - org.freedesktop.DBus.Error.Failed
 - org.freedesktop.DBus.Error.Timeout
-- io.github.james2doyle.MdSplit.Agent1.Error.NotImplemented
 - io.github.james2doyle.MdSplit.Agent1.Error.Conflict
 - io.github.james2doyle.MdSplit.Agent1.Error.ReadOnly
 - io.github.james2doyle.MdSplit.Agent1.Error.PathDenied
-- io.github.james2doyle.MdSplit.Agent1.Error.Dirty
 
 Concurrency:
-- expected_revision / expected_etag are required for mutation when implemented.
-- Conflict is returned instead of silent reload or overwrite.
+- expected_revision / expected_etag are required by the revision-checked
+  mutations; Conflict is returned instead of silent reload or overwrite.
 - App work is dispatched on the GTK main loop; no GTK off-thread.
-- Async saves/exports/renders complete with signals or returned operation ids;
-  no false "done".
+- Async saves/exports complete before the method returns; a save dropped by a
+  document change is answered with Conflict; no false "done".
 -->
 <node name="/io/github/james2doyle/MdSplit/agent">
   <interface name="io.github.james2doyle.MdSplit.Agent1">
@@ -45,24 +44,29 @@ Concurrency:
 
     <!-- Observe -->
     <method name="GetStatus">
+      <annotation name="org.freedesktop.DBus.Description" value="status keys: application_id, application_name, version, agent_interface, agent_version, agent_object_path, session_bus, local_file_only, read_only, read_only_env, window_count, active_window_id, view_mode, format_on_save, remote_images, render_status"/>
       <arg name="status" type="a{sv}" direction="out"/>
     </method>
 
     <method name="ListWindows">
+      <annotation name="org.freedesktop.DBus.Description" value="windows[] keys: window_id, document_id, title, display_name, path, dirty, revision, etag, view_mode, active, render_status"/>
       <arg name="windows" type="aa{sv}" direction="out"/>
     </method>
 
     <method name="GetDocument">
+      <annotation name="org.freedesktop.DBus.Description" value="document keys: the ListWindows keys plus text, saved_text, document_revision, document_epoch, local_path, file_uri, file_name, directory, document_root, file_exists, word_count, character_count, reading_time_minutes, rendered_text, render_revision, save_active, save_queue_length, external_change (pending_kind, dirty, etag, last_prompted_etag) and the GetSelection keys"/>
       <arg name="window_id" type="s" direction="in"/>
       <arg name="document" type="a{sv}" direction="out"/>
     </method>
 
     <method name="GetSelection">
+      <annotation name="org.freedesktop.DBus.Description" value="selection keys: window_id, document_id, revision, dirty, has_selection, selected_text, selection_start, selection_end, cursor, cursor_offset, cursor_line, cursor_column, selection_bound, selection_start_line, selection_end_line"/>
       <arg name="window_id" type="s" direction="in"/>
       <arg name="selection" type="a{sv}" direction="out"/>
     </method>
 
     <method name="GetRendered">
+      <annotation name="org.freedesktop.DBus.Description" value="rendered keys: window_id, document_id, format, content_type, rendered, rendered_text, render_status, render_revision, revision, native_widget_tree, screenshot; format is html, markdown or tokens (empty behaves like html)"/>
       <arg name="window_id" type="s" direction="in"/>
       <arg name="format" type="s" direction="in"/>
       <arg name="rendered" type="a{sv}" direction="out"/>
@@ -70,6 +74,7 @@ Concurrency:
 
     <!-- Edit. Required window_id. No focus dependency. No hidden dialogs. -->
     <method name="ReplaceRange">
+      <annotation name="org.freedesktop.DBus.Description" value="result keys: changed, kind, window_id, document_id, match_count, changed_lines, revision, document_revision, before_revision, dirty and the GetSelection keys"/>
       <arg name="window_id" type="s" direction="in"/>
       <arg name="start" type="u" direction="in"/>
       <arg name="end" type="u" direction="in"/>
@@ -79,6 +84,7 @@ Concurrency:
     </method>
 
     <method name="SetText">
+      <annotation name="org.freedesktop.DBus.Description" value="result keys: changed, kind, window_id, document_id, match_count, changed_lines, revision, document_revision, before_revision, dirty and the GetSelection keys"/>
       <arg name="window_id" type="s" direction="in"/>
       <arg name="text" type="s" direction="in"/>
       <arg name="expected_revision" type="u" direction="in"/>
@@ -86,6 +92,7 @@ Concurrency:
     </method>
 
     <method name="ApplyEdit">
+      <annotation name="org.freedesktop.DBus.Description" value="result keys: changed, kind, window_id, document_id, match_count, changed_lines, revision, document_revision, before_revision, dirty and the GetSelection keys; edit kinds: replace_range, format_inline, format_code, toggle_blockquote, insert_link, insert_image, move_lines, toggle_task, replace_all"/>
       <arg name="window_id" type="s" direction="in"/>
       <arg name="edit" type="a{sv}" direction="in"/>
       <arg name="expected_revision" type="u" direction="in"/>
@@ -93,23 +100,27 @@ Concurrency:
     </method>
 
     <method name="Undo">
+      <annotation name="org.freedesktop.DBus.Description" value="result keys: changed, kind, window_id, document_id, match_count, changed_lines, revision, document_revision, before_revision, dirty and the GetSelection keys; not revision-checked"/>
       <arg name="window_id" type="s" direction="in"/>
       <arg name="result" type="a{sv}" direction="out"/>
     </method>
 
     <method name="Redo">
+      <annotation name="org.freedesktop.DBus.Description" value="result keys: changed, kind, window_id, document_id, match_count, changed_lines, revision, document_revision, before_revision, dirty and the GetSelection keys; not revision-checked"/>
       <arg name="window_id" type="s" direction="in"/>
       <arg name="result" type="a{sv}" direction="out"/>
     </method>
 
     <!-- Format. Reuse src.formatting; preview before apply; no dialogs. -->
     <method name="FormatPreview">
+      <annotation name="org.freedesktop.DBus.Description" value="result keys: window_id, document_id, scope, source, formatted, changed, changed_lines, diff, start, end, requires_confirmation, revision; scope is document or selection (selection without a selection falls back to document)"/>
       <arg name="window_id" type="s" direction="in"/>
       <arg name="scope" type="s" direction="in"/>
       <arg name="result" type="a{sv}" direction="out"/>
     </method>
 
     <method name="FormatApply">
+      <annotation name="org.freedesktop.DBus.Description" value="result keys: changed, kind, window_id, document_id, match_count, changed_lines, revision, document_revision, before_revision, dirty and the GetSelection keys; applies without prompting even when FormatPreview reports requires_confirmation"/>
       <arg name="window_id" type="s" direction="in"/>
       <arg name="scope" type="s" direction="in"/>
       <arg name="expected_revision" type="u" direction="in"/>
@@ -118,6 +129,7 @@ Concurrency:
 
     <!-- Persistence. Agent-safe variants have no file dialogs. -->
     <method name="Save">
+      <annotation name="org.freedesktop.DBus.Description" value="result keys: saved, kind, changed, window_id, document_id, output_uri, output_path, document_path, document_uri, etag, revision, document_revision, before_revision, saved_text, dirty, format_on_save, formatted_on_save, file_exists; needs a file-backed document, otherwise PathDenied"/>
       <arg name="window_id" type="s" direction="in"/>
       <arg name="expected_revision" type="u" direction="in"/>
       <arg name="expected_etag" type="s" direction="in"/>
@@ -125,6 +137,7 @@ Concurrency:
     </method>
 
     <method name="SaveAs">
+      <annotation name="org.freedesktop.DBus.Description" value="result keys: same as Save; re-points the open document at output_uri, and PathDenied when the target exists and overwrite is false"/>
       <arg name="window_id" type="s" direction="in"/>
       <arg name="output_uri" type="s" direction="in"/>
       <arg name="overwrite" type="b" direction="in"/>
@@ -133,6 +146,7 @@ Concurrency:
     </method>
 
     <method name="ExportHtml">
+      <annotation name="org.freedesktop.DBus.Description" value="result keys: exported, saved, kind, format, output_uri, output_path, document_path, document_id, window_id, revision, document_revision, saved_text, render_revision; leaves the document unchanged"/>
       <arg name="window_id" type="s" direction="in"/>
       <arg name="output_uri" type="s" direction="in"/>
       <arg name="overwrite" type="b" direction="in"/>
@@ -140,6 +154,7 @@ Concurrency:
     </method>
 
     <method name="ExportPdf">
+      <annotation name="org.freedesktop.DBus.Description" value="result keys: exported, saved, kind, format, output_uri, output_path, document_path, document_id, window_id, revision, document_revision, saved_text, render_revision; leaves the document unchanged"/>
       <arg name="window_id" type="s" direction="in"/>
       <arg name="output_uri" type="s" direction="in"/>
       <arg name="overwrite" type="b" direction="in"/>
@@ -147,6 +162,7 @@ Concurrency:
     </method>
 
     <method name="SetViewMode">
+      <annotation name="org.freedesktop.DBus.Description" value="result keys: mutation result keys plus view_mode; mode is both, source or preview; applies to this window only and does not change the view-mode setting"/>
       <arg name="window_id" type="s" direction="in"/>
       <arg name="mode" type="s" direction="in"/>
       <arg name="result" type="a{sv}" direction="out"/>
@@ -154,22 +170,27 @@ Concurrency:
 
     <!-- Signals emitted after main-loop state is settled. -->
     <signal name="DocumentChanged">
+      <annotation name="org.freedesktop.DBus.Description" value="document keys: the result keys of the mutation that changed the document"/>
       <arg name="document" type="a{sv}"/>
     </signal>
 
     <signal name="RenderFinished">
+      <annotation name="org.freedesktop.DBus.Description" value="render keys: window_id, document_id, render_status, revision, render_revision"/>
       <arg name="render" type="a{sv}"/>
     </signal>
 
     <signal name="SaveFinished">
+      <annotation name="org.freedesktop.DBus.Description" value="save keys: the Save or SaveAs result keys"/>
       <arg name="save" type="a{sv}"/>
     </signal>
 
     <signal name="ExternalChange">
+      <annotation name="org.freedesktop.DBus.Description" value="change keys: window_id, document_id, kind, action, file_uri, file_path, etag, dirty"/>
       <arg name="change" type="a{sv}"/>
     </signal>
 
     <signal name="OperationFinished">
+      <annotation name="org.freedesktop.DBus.Description" value="operation keys: the result keys of the method that finished"/>
       <arg name="operation" type="a{sv}"/>
     </signal>
   </interface>

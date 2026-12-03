@@ -1546,6 +1546,41 @@ try:
 finally:
     window_module._flatpak_sandbox = original_sandbox
 
+# A queued save dropped by a document change must notify its owner.
+abandoned: list[tuple[str, object]] = []
+assert not window._save_active, "no save may be in flight for this check"
+window._save_queue.append(
+    (
+        Gio.File.new_for_path("/tmp/opencode/abandoned.md"),
+        None,
+        window._document_epoch - 1,
+        None,
+        lambda reason, error=None: abandoned.append((reason, error)),
+    )
+)
+window._start_next_save()
+assert abandoned == [("the document changed", None)], abandoned
+assert not window._save_queue
+
+# Dropping the whole queue answers every queued owner.
+abandoned.clear()
+window._settings.set_boolean("format-on-save", False)
+window._save_active = True
+try:
+    window._write_file(
+        Gio.File.new_for_path("/tmp/opencode/abandoned.md"),
+        None,
+        None,
+        lambda reason, error=None: abandoned.append((reason, error)),
+    )
+    assert window._save_queue, window._save_queue
+    window._abandon_queued_saves("test")
+finally:
+    window._save_active = False
+    window._settings.set_boolean("format-on-save", True)
+assert abandoned == [("test", None)], abandoned
+assert not window._save_queue
+
 window.destroy()
 window.settings.reset("vim-mode")
 

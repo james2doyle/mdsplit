@@ -160,6 +160,8 @@ def run_checks():
             assert call("ListWindows") is not None
             doc = call("GetDocument", GLib.Variant("(s)", (window_id,)))
             assert doc["revision"] == revision_before
+            # read-only mode never changes the view, not even to preview-only
+            assert window.view_mode == mode_before
         finally:
             read_only._read_only = old_read_only
 
