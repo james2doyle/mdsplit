@@ -24,7 +24,7 @@
 
   <screenshots>
     <screenshot type="default">
-      <image type="source" width="1150" height="770">https://raw.githubusercontent.com/james2doyle/mdsplit/v1.8.0/docs/screenshot.png</image>
+      <image type="source" width="1150" height="770">https://raw.githubusercontent.com/james2doyle/mdsplit/v1.9.0/docs/screenshot.png</image>
       <caption>Markdown source and rendered preview side by side</caption>
     </screenshot>
   </screenshots>
@@ -70,6 +70,18 @@
   </branding>
 
   <releases>
+    <release version="1.9.0" date="2026-12-03">
+      <description translate="no">
+        <p>Native D-Bus agent control and a Flatpak `md_split` command installer.</p>
+        <ul>
+          <li>Versioned `io.github.james2doyle.MdSplit.Agent1` session-D-Bus interface on `/io/github/james2doyle/MdSplit/agent`, reusing `org.gtk.Actions` / `org.freedesktop.Application`; no WebKit, no shell, no arbitrary D-Bus, no runtime pip, no hidden dialogs.</li>
+          <li>Semantic read, revision/ETag-safe editing and formatting, view-mode, `Save`/`SaveAs`/`ExportHtml`/`ExportPdf` with explicit local output, `overwrite`, atomic saves, `format-on-save`, `WRONG_ETAG`→Conflict; read-only `MD_SPLIT_AGENT_READ_ONLY=1`.</li>
+          <li>Signals `DocumentChanged`, `RenderFinished`, `SaveFinished`, `ExternalChange`, `OperationFinished`; structured `org.freedesktop.DBus.Error.*` + `Agent1.Error.*`.</li>
+          <li>`md_split --dbus-help` prints canonical API generated from `src/agent_dbus.xml`; `docs/dbus.md`; `md_split --gapplication-service`; Flatpak session D-Bus + `DBusActivatable`.</li>
+          <li>Preferences → Command line → Install `md_split` command (Flatpak): atomic `~/.local/bin/md_split` `flatpak run` wrapper, mode 0755, no silent foreign overwrite.</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.8.0" date="2026-11-27">
       <description translate="no">
         <p>Native preview code highlighting and quieter frame diagnostics.</p>
