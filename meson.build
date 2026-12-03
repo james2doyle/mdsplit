@@ -1,5 +1,5 @@
 project('md_split',
-          version: '1.9.1',
+          version: '1.9.2',
           license: 'MIT',
           license_files: 'COPYING',
     meson_version: '>= 1.1.0',

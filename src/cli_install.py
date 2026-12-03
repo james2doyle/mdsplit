@@ -45,7 +45,9 @@ def wrapper_text(app_id: str = APP_ID) -> str:
     `exec` preserves arguments, environment (e.g. MD_SPLIT_AGENT_READ_ONLY),
     working directory, exit status and D-Bus identity; `md_split --dbus-help`,
     `md_split --help`, `md_split --gapplication-service`, file args all pass
-    through unchanged. Bus name stays `app_id`.
+    through unchanged. Bus name stays `app_id`. `--socket=session-bus` is
+    packaged in Flatpak; it is not injected here. Use direct
+    `flatpak run --socket=session-bus app --gapplication-service` as fallback.
     """
     return f"#!/bin/sh\n{WRAPPER_MARKER} {shlex.quote(app_id)} \"$@\"\n"
 

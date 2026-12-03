@@ -128,7 +128,9 @@ Agent control (see [docs/dbus.md](dbus.md)) is native D-Bus on the **session
 bus only**; no network D-Bus, no shell, no arbitrary D-Bus forwarding, no
 secrets, no screenshots, no hidden dialogs, no GUI automation / synthetic
 input, no external link auto-open, no agent quit, no remote images by default.
-No runtime pip; no WebKit/wasm.
+No runtime pip; no WebKit/wasm. Flatpak service mode uses `--socket=session-bus`
+for session D-Bus; that sandbox permission does not add app-level arbitrary
+D-Bus.
 
 - **Read-only mode** `MD_SPLIT_AGENT_READ_ONLY=1`: every `Agent1` mutation
   method is rejected with `io.github.james2doyle.MdSplit.Agent1.Error.ReadOnly`

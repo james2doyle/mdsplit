@@ -1276,6 +1276,7 @@ def render_dbus_help() -> str:
     lines.append(_("Flatpak / session-bus notes"))
     lines.append(_("  Flatpak: session D-Bus name + D-Bus service + DBusActivatable; custom object registered before bus acquisition."))
     lines.append(_("  `md_split --gapplication-service` starts service mode; `flatpak run io.github.james2doyle.MdSplit --dbus-help`."))
+    lines.append(_("  Flatpak `--socket=session-bus`; no arbitrary D-Bus forwarding; `--own-name` alone is insufficient; direct fallback `flatpak run --socket=session-bus io.github.james2doyle.MdSplit --gapplication-service`."))
     lines.append(_("  No extra filesystem; document portal preserved; no new runtime pip; no network D-Bus."))
     lines.append("")
 

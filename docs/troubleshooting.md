@@ -157,7 +157,10 @@ exec flatpak run io.github.james2doyle.MdSplit "$@"
 paths still follow the Flatpak access rules above. `md_split --dbus-help`,
 `md_split --help`, `md_split --gapplication-service`, file args and env
 (incl. `MD_SPLIT_AGENT_READ_ONLY=1`) pass through unchanged; D-Bus identity is
-unchanged. `~/.local/bin` is created; the wrapper is written atomically, mode
+unchanged. Flatpak service mode requires `--socket=session-bus`, packaged in
+the app; if using `flatpak run` directly, put it before the app id:
+`flatpak run --socket=session-bus io.github.james2doyle.MdSplit --gapplication-service`.
+The `md_split` wrapper does not inject Flatpak options. `~/.local/bin` is created; the wrapper is written atomically, mode
 0755; an unrelated existing `md_split` is never overwritten; re-running updates
 our wrapper; permission/write failures show an error and the app keeps running.
 Add `~/.local/bin` to `PATH` if it isn't already. See [docs/dbus.md](dbus.md).

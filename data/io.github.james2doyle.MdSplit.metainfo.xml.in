@@ -24,7 +24,7 @@
 
   <screenshots>
     <screenshot type="default">
-      <image type="source" width="1150" height="770">https://raw.githubusercontent.com/james2doyle/mdsplit/v1.9.1/docs/screenshot.png</image>
+      <image type="source" width="1150" height="770">https://raw.githubusercontent.com/james2doyle/mdsplit/v1.9.2/docs/screenshot.png</image>
       <caption>Markdown source and rendered preview side by side</caption>
     </screenshot>
   </screenshots>
@@ -70,6 +70,17 @@
   </branding>
 
   <releases>
+    <release version="1.9.2" date="2026-12-03">
+      <description translate="no">
+        <p>Fix Flatpak D-Bus service mode (issue #3).</p>
+        <ul>
+          <li>Packaged `--socket=session-bus` so `md_split --gapplication-service` can connect and register `io.github.james2doyle.MdSplit` inside Flatpak; `--own-name` alone is insufficient; no system bus, wildcard D-Bus, extra filesystem, arbitrary app D-Bus, network D-Bus, WebKit, or runtime pip added.</li>
+          <li>`DBusActivatable=true`, session `io.github.james2doyle.MdSplit.service.in`, `io.github.james2doyle.MdSplit.Agent1`, `md_split --gapplication-service`, `md_split --dbus-help`, `MD_SPLIT_AGENT_READ_ONLY=1` unchanged; `md_split` pass-through wrapper does not inject `flatpak run` options.</li>
+          <li>Older unfixed installs can use direct `flatpak run --socket=session-bus io.github.james2doyle.MdSplit --gapplication-service`; after updating to 1.9.2 no manual permission is needed.</li>
+          <li>Release workflow now smoke-tests packaged service mode: `gdbus wait`, `Agent1.GetStatus`, `Agent1.ListWindows`, `org.freedesktop.Application.Open`, `Agent1.GetDocument`.</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.9.1" date="2026-12-03">
       <description translate="no">
         <p>CLI install polish and release tooling.</p>

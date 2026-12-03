@@ -24,7 +24,8 @@ from that packaged XML and embeds it. No duplicated drift.
   `do_dbus_unregister` unregisters. See [`src/main.py`](../src/main.py).
 - **Service mode:** `md_split --gapplication-service`;
   `data/io.github.james2doyle.MdSplit.service.in` installs a session D-Bus
-  service; desktop `DBusActivatable=true`.
+  service; desktop `DBusActivatable=true`. Flatpak service mode needs the
+  packaged `--socket=session-bus` permission.
 
 ### Reused GTK/GApplication interfaces (application object path)
 
@@ -109,9 +110,27 @@ containment); per-run user permission; no GUI automation. See
 
 Session D-Bus name + D-Bus service + `DBusActivatable`; custom object registered
 before bus acquisition; `md_split --gapplication-service`; `flatpak run
-io.github.james2doyle.MdSplit --dbus-help`. No extra filesystem; document
-portal preserved; no new runtime pip; no network D-Bus; no WebKit/wasm. See
-[flathub.md](flathub.md).
+io.github.james2doyle.MdSplit --dbus-help`. The packaged Flatpak manifest
+includes `--socket=session-bus` so `Gio.Application` can connect and register
+`io.github.james2doyle.MdSplit` inside the sandbox; `--own-name` alone is not
+enough. No extra filesystem; document portal preserved; no new runtime pip; no
+network D-Bus; no WebKit/wasm. No arbitrary D-Bus forwarding is added; only
+session D-Bus access. See [flathub.md](flathub.md).
+
+Service mode under Flatpak:
+
+```sh
+md_split --gapplication-service
+# equivalent `md_split` wrapper: exec flatpak run io.github.james2doyle.MdSplit "$@"
+```
+
+If `md_split` is not installed, call `flatpak run` directly. The `md_split`
+wrapper passes app args such as `--gapplication-service` unchanged but does not
+inject Flatpak sandbox options; the permission above is packaged. Fallback:
+
+```sh
+flatpak run --socket=session-bus io.github.james2doyle.MdSplit --gapplication-service
+```
 
 ## Examples
 

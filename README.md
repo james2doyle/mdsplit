@@ -201,7 +201,8 @@ automation, no secrets.
 - Custom: `io.github.james2doyle.MdSplit.Agent1` at
   `/io/github/james2doyle/MdSplit/agent`, version `1`
 - `md_split --gapplication-service` starts service mode; D-Bus service +
-  `DBusActivatable=true`; registered before bus-name acquisition
+  `DBusActivatable=true`; registered before bus-name acquisition; Flatpak
+  `--socket=session-bus`
 
 ```sh
 md_split --dbus-help          # printable API + copy-paste examples
@@ -226,9 +227,11 @@ methods still work; no side effects. **Revision/ETag safe:** mutations require
 `expected_revision` (and `expected_etag` for `Save`); `Conflict` instead of
 silent reload/overwrite; `Gio.IOErrorEnum.WRONG_ETAG` maps to `Conflict`.
 **Paths:** local `file://` output only; explicit `overwrite`; atomic replace;
-`PathDenied`. **Flatpak:** session bus + service + `DBusActivatable`; no extra
-filesystem; document portal preserved; no new runtime pip. See
-[docs/security.md](docs/security.md).
+`PathDenied`. **Flatpak:** session bus + service + `DBusActivatable`;
+`--socket=session-bus`; no extra filesystem; document portal preserved; no new
+runtime pip. Service mode `md_split --gapplication-service`; direct fallback
+`flatpak run --socket=session-bus io.github.james2doyle.MdSplit --gapplication-service`.
+See [docs/security.md](docs/security.md).
 
 ## Export
 

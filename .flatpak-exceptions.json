@@ -1,5 +1,6 @@
 {
     "io.github.james2doyle.MdSplit": [
-        "finish-args-home-filesystem-access"
+        "finish-args-home-filesystem-access",
+        "finish-args-arbitrary-dbus-access"
     ]
 }

@@ -142,6 +142,8 @@ test('CLI options', python3, args: [files('../tests/test_cli.py')],
   env: test_env)
 test('CLI install', python3, args: [files('../tests/test_cli_install.py')],
   env: test_env)
+test('Flatpak service mode', python3, args: [files('../tests/test_flatpak_service.py')],
+  env: test_env)
 dbus_run_session = find_program('dbus-run-session', required: false)
 
 if dbus_run_session.found()
