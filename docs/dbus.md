@@ -117,6 +117,10 @@ enough. No extra filesystem; document portal preserved; no new runtime pip; no
 network D-Bus; no WebKit/wasm. No arbitrary D-Bus forwarding is added; only
 session D-Bus access. See [flathub.md](flathub.md).
 
+If `flatpak run` fails before the app starts with `bwrap: Can't find source path
+.../doc/by-app/...`, the host document portal's FUSE mount is missing; it is not
+a D-Bus permission problem. See [troubleshooting.md](troubleshooting.md).
+
 Service mode under Flatpak:
 
 ```sh

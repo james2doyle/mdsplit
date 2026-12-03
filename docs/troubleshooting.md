@@ -142,6 +142,50 @@ Then restart the app and pass the absolute path. Without that access Flatpak
 cannot see the file even though it exists on the host; the app reports a
 sandbox permission error instead of the raw `g-io-error-quark` message.
 
+## Flatpak fails with `bwrap: Can't find source path .../doc/by-app/...`
+
+`flatpak run` (including `md_split --dbus-help` and every other Flatpak app)
+dies before the app starts:
+
+```text
+bwrap: Can't find source path /run/user/1000/doc/by-app/io.github.james2doyle.MdSplit: No such file or directory
+```
+
+Flatpak asks the document portal for its mount point and bind-mounts
+`<mountpoint>/by-app/<app-id>` into the sandbox without checking that the path
+exists. The portal's FUSE filesystem synthesizes `by-app/<app-id>` on lookup, so
+this error means the FUSE mount at `$XDG_RUNTIME_DIR/doc` is gone while
+`org.freedesktop.portal.Documents` still answers `GetMountPoint`. Nothing in MD
+Split is involved; `--socket=session-bus` and the D-Bus agent do not cause it.
+
+Confirm:
+
+```sh
+findmnt "$XDG_RUNTIME_DIR/doc"   # missing, or tmpfs instead of fuse.portal
+ls "$XDG_RUNTIME_DIR/doc"        # no by-app directory
+```
+
+Restore the mount:
+
+```sh
+systemctl --user restart xdg-document-portal.service
+findmnt "$XDG_RUNTIME_DIR/doc"   # expect fuse.portal
+```
+
+Unblock one app without restarting. Flatpak only needs the source path to exist,
+and the real mount hides this directory again once FUSE is back:
+
+```sh
+mkdir -p "$XDG_RUNTIME_DIR/doc/by-app/io.github.james2doyle.MdSplit"
+```
+
+Or skip the document portal for a single run. The manifest shares your home
+directory, so ordinary file access is unaffected:
+
+```sh
+flatpak run --no-documents-portal io.github.james2doyle.MdSplit --dbus-help
+```
+
 ## Friendly `md_split` command (Flatpak)
 
 Flatpak exports the app ID, not a `md_split` name. In **Preferences → Command
