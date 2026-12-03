@@ -220,6 +220,13 @@ try:
     assert '"$@"' in body
     assert os.stat(installed).st_mode & 0o111
 
+    # already-installed detection + update label
+    dialog._update_install_cli_status()
+    while GLib.MainContext.default().iteration(False):
+        pass
+    assert wait_for(lambda: dialog.button_install_cli.get_label() == "Update")
+    assert "Already installed" in dialog.install_cli_row.get_subtitle()
+
     dialog.close()
     while GLib.MainContext.default().iteration(False):
         pass

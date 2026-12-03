@@ -23,6 +23,7 @@ from .cli_install import (
     ForeignCommandError,
     command_path,
     install_command,
+    is_our_wrapper,
     local_bin_on_path,
     local_bin_path,
 )
@@ -52,6 +53,7 @@ class MdSplitPreferencesDialog(Adw.PreferencesDialog):
     switch_remote_images = Gtk.Template.Child("switch_remote_images")
     switch_vim_mode = Gtk.Template.Child("switch_vim_mode")
     install_cli_group = Gtk.Template.Child("install_cli_group")
+    install_cli_row = Gtk.Template.Child("install_cli_row")
     button_install_cli = Gtk.Template.Child("button_install_cli")
 
     def __init__(self, **kwargs):
@@ -76,6 +78,7 @@ class MdSplitPreferencesDialog(Adw.PreferencesDialog):
         self.button_install_cli.connect(
             "clicked", self._on_install_cli_clicked
         )
+        self._update_install_cli_status()
         click = Gtk.GestureClick()
         click.set_button(Gdk.BUTTON_PRIMARY)
         click.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
@@ -285,12 +288,60 @@ class MdSplitPreferencesDialog(Adw.PreferencesDialog):
         dialog.present(self)
 
     def _show_cli_toast(self, message: str) -> None:
-        app = self.get_application()
+        app = Gio.Application.get_default()
         window = app.props.active_window if app is not None else None
-        if window is not None and hasattr(window, "_show_toast"):
+        shown = False
+        if window is not None and hasattr(window, "toast_overlay"):
+            toast = Adw.Toast.new(message)
+            toast.set_timeout(4)
+            window.toast_overlay.add_toast(toast)
+            shown = True
+        elif window is not None and hasattr(window, "_show_toast"):
             window._show_toast(message)
-        else:
+            shown = True
+        if not shown:
             self._alert_cli_install(_("Command installed"), message, "")
+        self._update_install_cli_status()
+
+    def _update_install_cli_status(self) -> None:
+        """Reflect whether `md_split` is already installed (and is ours)."""
+        if not _flatpak_sandbox():
+            return
+        home = os.environ.get("HOME") or os.path.expanduser("~")
+        target = command_path(Path(home))
+        installed = target.exists()
+        ours = False
+        if installed:
+            try:
+                ours = is_our_wrapper(target.read_text(encoding="utf-8"), APP_ID)
+            except OSError:
+                ours = False
+        if ours:
+            self.install_cli_row.set_subtitle(
+                _(
+                    "Already installed at {path}; Install again updates our "
+                    "wrapper. `~/.local/bin` PATH check applies."
+                ).format(path=target)
+            )
+            self.button_install_cli.set_label(_("Update"))
+        elif installed:
+            self.install_cli_row.set_subtitle(
+                _(
+                    "An unrelated `md_split` exists at {path}; it will not be "
+                    "overwritten."
+                ).format(path=target)
+            )
+            self.button_install_cli.set_label(_("Install"))
+        else:
+            self.install_cli_row.set_subtitle(
+                _(
+                    "Create ~/.local/bin/md_split (`flatpak run` wrapper); "
+                    "not on PATH? add ~/.local/bin. Passes all args, including "
+                    "`md_split --dbus-help`, `md_split --help`, "
+                    "`md_split --gapplication-service`, and MD_SPLIT_AGENT_READ_ONLY."
+                )
+            )
+            self.button_install_cli.set_label(_("Install"))
 
     def _on_background_clicked(
         self, _gesture, _n_press: int, x: float, y: float
