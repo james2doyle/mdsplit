@@ -24,6 +24,11 @@ jobs:
     uses: aetherpak/actions/.github/workflows/publish.yml@d3803c8feb52143ebb13c8909d2d2a7364eeddef # v3.14.0
     with:
       manifest-path: io.github.james2doyle.MdSplit.json
+      # `flatpak-builder-lint` exceptions are applied by `CI` `flatpak-lint`
+      # with `--user-exceptions .flatpak-exceptions.json`; this reusable
+      # workflow does not forward user exceptions and would re-fail on
+      # `finish-args-arbitrary-dbus-access` for `--socket=session-bus`.
+      run-linter: false
       branch: stable
       remote-name: md-split
       signing: gpg

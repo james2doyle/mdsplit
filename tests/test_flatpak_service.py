@@ -80,5 +80,10 @@ for marker in (
     assert marker in release, marker
 assert "io.github.james2doyle.MdSplit.json" in publish, publish
 assert "io.github.james2doyle.MdSplit.json" in ci, ci
+# `Publish Flatpak` uses AetherPak's reusable workflow, which does not forward
+# user lint exceptions; `CI flatpak-lint` applies `.flatpak-exceptions.json`.
+assert "run-linter: false" in publish, publish
+assert "flatpak-builder-lint" in ci, ci
+assert "--user-exceptions .flatpak-exceptions.json" in ci, ci
 
 print("ok: Flatpak service mode", flush=True)
