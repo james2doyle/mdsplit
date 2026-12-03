@@ -27,6 +27,7 @@ jobs:
           dnf install -y \
             appstream \
             blueprint-compiler \
+            dbus \
             desktop-file-utils \
             gettext \
             glib2-devel \
