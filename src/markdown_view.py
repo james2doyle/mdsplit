@@ -312,8 +312,42 @@ class MarkdownView(Gtk.ScrolledWindow):
         if renderer is None:
             return
         widget = renderer.get_anchor(name)
-        if widget is not None:
+        if widget is None:
+            return
+        if self._expand_ancestors(widget):
+            # Expansion changes allocation; scroll after the newly revealed
+            # widget has been laid out.
+            GLib.idle_add(self._scroll_to_revealed_widget, widget)
+        else:
             self.scroll_to_widget(widget, sync=False)
+
+    def _expand_ancestors(self, widget: Gtk.Widget) -> bool:
+        """Expand collapsed details containing ``widget``."""
+        expanded_any = False
+        renderer = self._renderer
+        expanders = (
+            renderer.get_details_ancestors(widget)
+            if renderer is not None
+            else []
+        )
+        if not expanders:
+            # Fallback for callers that provide a widget outside the current
+            # renderer index.
+            parent = widget.get_parent()
+            while parent is not None and parent is not self:
+                if isinstance(parent, Gtk.Expander):
+                    expanders.append(parent)
+                parent = parent.get_parent()
+        for expander in expanders:
+            if not expander.get_expanded():
+                expander.set_expanded(True)
+                expanded_any = True
+        return expanded_any
+
+    def _scroll_to_revealed_widget(self, widget: Gtk.Widget) -> bool:
+        if widget.get_root() is not None:
+            self.scroll_to_widget(widget, sync=False)
+        return False
 
     # -- navigation helpers (used by Vim navigation) ---------------------
 

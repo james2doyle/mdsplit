@@ -16,6 +16,7 @@ gi.require_version("Pango", "1.0")
 from gi.repository import GLib, Pango
 
 from src import code_highlight
+from src.pango_markup import pango_safe_markup
 
 
 class RecordingLabel:
@@ -79,6 +80,34 @@ dark_label = RecordingLabel()
 assert code_highlight.highlight_label(dark_label, code, "python", dark=True)
 wait_for_markup(dark_label)
 assert dark_label.markup != label.markup
+
+# Pango rejects GtkSourceView's #RRGGBBAA decoration colors.
+decoration_markup = (
+    '<span underline_color="#c01c28ff" underline="error">:</span>'
+    '<span overline_color="#11223380">o</span>'
+    '<span strikethrough_color="#A1B2C300">s</span>'
+)
+safe_markup = pango_safe_markup(decoration_markup)
+assert 'underline_color="#c01c28"' in safe_markup
+assert 'overline_color="#112233"' in safe_markup
+assert 'strikethrough_color="#A1B2C3"' in safe_markup
+_valid, _attributes, _text, _accelerator = Pango.parse_markup(
+    safe_markup, -1, "\0"
+)
+assert _valid
+
+# A top-level JSON key/value pair is invalid and makes GtkSourceView emit
+# an underline="error" span, which triggered the Pango warning.
+invalid_json = '"access": { "admin": "PUBLIC_READ_WRITE" }'
+error_label = RecordingLabel()
+assert code_highlight.highlight_label(error_label, invalid_json, "json", dark=True)
+wait_for_markup(error_label)
+assert error_label.markup is not None
+_valid, _attributes, text, _accelerator = Pango.parse_markup(
+    error_label.markup, -1, "\0"
+)
+assert _valid
+assert text == invalid_json
 
 unknown = RecordingLabel()
 assert not code_highlight.highlight_label(

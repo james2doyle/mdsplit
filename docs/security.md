@@ -10,6 +10,11 @@ browser, execute JavaScript, or run shell commands from document content.
 - The only promoted inline HTML is a balanced, correctly nested `<u>`/`</u>`
   pair. Code spans, unbalanced tags and pairs that cross emphasis or link
   boundaries remain literal text.
+- Block-level `<details>` and `<details open>` with an optional leading
+  `<summary>` are the only block-level exception. The parser emits dedicated
+  tokens; it never passes raw HTML through. Other attributes, malformed or
+  unclosed markup, raw-HTML wrappers, and details inside fenced, indented, or
+  inline code remain literal.
 - All text placed into `Gtk.Label` Pango markup is escaped with
   `GLib.markup_escape_text`. Pango markup is not HTML.
 - Markdown parsing uses the vendored markdown-it-py + GFM parser. No runtime

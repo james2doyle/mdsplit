@@ -178,6 +178,17 @@ space, while two trailing spaces or a backslash force a line break. Nested list
 boxes get an increasing start margin, so child items are indented under their
 parent.
 
+Block-level `<details>`/`<summary>` is implemented in `src/markdown_parser.py`
+as a narrow block rule. It keeps `html: False`, recognizes only the exact
+supported tag lines, and emits `details_open`, `summary_open`/`inline`/
+`summary_close`, normal body tokens, and `details_close`. The body is tokenized
+by the same block parser, so Markdown and reference definitions keep working.
+Escaped/entity forms, inline usage, other attributes, malformed/unclosed
+markup, and fenced, indented, or inline code stay literal. The renderer turns
+these tokens into `Gtk.Expander` widgets; expansion state is retained across
+live-preview rebuilds, and a renderer-side ancestor index lets anchor
+navigation reveal collapsed sections.
+
 Links, preview images and export images resolve through `src/paths.py`.
 Targets are resolved (including `..`, percent-encoding and symlinks) and must
 stay inside the document directory; unsafe schemes (`javascript`, `vbscript`,
@@ -229,7 +240,9 @@ and is inlined at export time. It follows the viewer's
 `_TypeScale` derives the rest. The application appearance setting only changes
 the native preview. HTML gets measure-limited typography, bordered and
 zebra-striped tables, figures with captions and callout styling. PDF uses its
-palette for headings, code boxes, tables and quote bars.
+palette for headings, code boxes, tables and quote bars. HTML export emits
+native `<details>`/`<summary>` elements; PDF prints the summary and complete
+body as static, indented content.
 
 `_PdfWriter` gives tables a real cell grid: columns fill the content width,
 narrow columns keep their natural size while wide ones are capped, alignment

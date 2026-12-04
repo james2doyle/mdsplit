@@ -6,6 +6,7 @@ import sys
 SOURCE_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, SOURCE_ROOT)
 
+from details_cases import DETAILS_NEGATIVE, DETAILS_POSITIVE
 from src.formatting import format_markdown, summarize_changes
 from src.markdown_parser import create_parser
 
@@ -166,6 +167,8 @@ for document in (
     code_source,
     escaped_table,
     "#  Title  #\n\n*   item\n",
+    *DETAILS_POSITIVE.values(),
+    *DETAILS_NEGATIVE.values(),
 ):
     once = format_markdown(document)
     assert format_markdown(once) == once, document

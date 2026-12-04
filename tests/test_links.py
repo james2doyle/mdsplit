@@ -10,6 +10,7 @@ sys.path.insert(0, SOURCE_ROOT)
 
 from gi.repository import Gio
 
+from details_cases import DETAILS_LINK_DOCUMENT
 from src import paths
 from src.links import link_at_offset, links_in_text
 
@@ -71,6 +72,12 @@ link = link_at_offset(text, text.rindex("[r]") + 1)
 assert link is not None and link.destination == "listed.md"
 text = "paragraph\n[r]: inline.md\n\n[r]"
 assert link_at_offset(text, text.rindex("[r]") + 1) is None
+
+# Links in a details body stay discoverable through the shared token stream.
+text = DETAILS_LINK_DOCUMENT
+link = link_at_offset(text, text.index("the guide") + 1)
+assert link is not None and link.destination == "guide.md", link
+assert link_at_offset(text, text.index("More") + 1) is None
 
 # Reference definitions are not links themselves.
 text = "[the guide]" + reference

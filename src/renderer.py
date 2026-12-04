@@ -45,6 +45,7 @@ from . import code_highlight
 from .image_policy import MAX_IMAGE_BYTES as _MAX_IMAGE_BYTES
 from .image_policy import MAX_IMAGE_PIXELS as _MAX_IMAGE_PIXELS
 from .markdown_parser import create_parser, has_valid_underline_inline
+from .pango_markup import pango_safe_markup
 from .paths import contained_file, document_root, resolve_link
 
 log = logging.getLogger(__name__)
@@ -121,6 +122,11 @@ class MarkdownRenderer:
         self._local_pending: dict[
             str, list[Callable[[Gdk.Texture | None], None]]
         ] = {}
+        self._details_expanded: dict[str, bool] = {}
+        self._details_scope = ""
+        self._details_render_index = 0
+        self._details_seen: set[str] = set()
+        self._details_ancestors: dict[Gtk.Widget, list[Gtk.Expander]] = {}
 
         self._code_background = "#eceff1"
         self._muted_color = "#77767b"
@@ -152,6 +158,13 @@ class MarkdownRenderer:
         self._local_pending.clear()
         self._remote_started = 0
         self._local_images = 0
+        self._details_render_index = 0
+        self._details_seen = set()
+        self._details_ancestors = {}
+        scope = base_file.get_uri() if base_file is not None else ""
+        if scope != self._details_scope:
+            self._details_expanded.clear()
+            self._details_scope = scope
         self._code_background = "#3d3f42" if dark else "#eceff1"
         self._muted_color = "#9a9a9a" if dark else "#77767b"
 
@@ -166,6 +179,12 @@ class MarkdownRenderer:
         widgets, _ignored = self._render_blocks(tokens, 0, len(tokens))
         for widget in widgets:
             root.append(widget)
+        self._details_expanded = {
+            key: expanded
+            for key, expanded in self._details_expanded.items()
+            if key in self._details_seen
+        }
+        self._index_details_ancestors(root, [])
         return root
 
     def shutdown(self) -> None:
@@ -177,6 +196,26 @@ class MarkdownRenderer:
 
     def get_anchor(self, name: str) -> Gtk.Widget | None:
         return self._anchors.get(name)
+
+    def get_details_ancestors(self, widget: Gtk.Widget) -> list[Gtk.Expander]:
+        """Return collapsed-capable details ancestors in outer-to-inner order."""
+        return list(self._details_ancestors.get(widget, []))
+
+    def _index_details_ancestors(
+        self, widget: Gtk.Widget, ancestors: list[Gtk.Expander]
+    ) -> None:
+        """Index detached expander children as well as the normal tree."""
+        if isinstance(widget, Gtk.Expander):
+            self._details_ancestors[widget] = ancestors
+            child = widget.get_child()
+            if child is not None:
+                self._index_details_ancestors(child, [*ancestors, widget])
+            return
+        self._details_ancestors[widget] = ancestors
+        child = widget.get_first_child()
+        while child is not None:
+            self._index_details_ancestors(child, ancestors)
+            child = child.get_next_sibling()
 
     def inline_markup(self, text: str, *, dark: bool = False) -> str:
         """Convert inline Markdown to Pango markup without creating widgets.
@@ -246,6 +285,9 @@ class MarkdownRenderer:
                 widgets.append(widget)
             elif kind == "alert_open":
                 widget, i = self._render_alert(tokens, i)
+                widgets.append(widget)
+            elif kind == "details_open":
+                widget, i = self._render_details(tokens, i)
                 widgets.append(widget)
             elif kind == "table_open":
                 widget, i = self._render_table(tokens, i)
@@ -430,6 +472,68 @@ class MarkdownRenderer:
         for block in blocks:
             box.append(block)
         return box, close + 1
+
+    def _render_details(
+        self, tokens: list[Token], start: int
+    ) -> tuple[Gtk.Widget, int]:
+        open_token = tokens[start]
+        close = self._find_close(
+            tokens, start, "details_open", "details_close"
+        )
+
+        body_start = start + 1
+        summary_inline = None
+        if (
+            start + 3 < close
+            and tokens[start + 1].type == "summary_open"
+            and tokens[start + 2].type == "inline"
+            and tokens[start + 3].type == "summary_close"
+        ):
+            summary_inline = tokens[start + 2]
+            body_start = start + 4
+
+        key = f"details-{self._details_render_index}"
+        self._details_render_index += 1
+        self._details_seen.add(key)
+
+        markup = self._render_inline(summary_inline)
+        if markup.strip():
+            summary = self._make_label(markup)
+        else:
+            summary = Gtk.Label(label=_("Details"))
+            summary.set_xalign(0.0)
+            summary.set_wrap(True)
+        # The summary is an expander control, not selectable body text.
+        summary.set_selectable(False)
+        summary.add_css_class("md-summary")
+
+        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        content.add_css_class("md-details-body")
+        content.set_margin_top(6)
+        content.set_margin_bottom(6)
+        content.set_margin_start(12)
+        content.set_margin_end(6)
+        blocks, _ignored = self._render_blocks(tokens, body_start, close)
+        for block in blocks:
+            content.append(block)
+
+        expander = Gtk.Expander()
+        expander.add_css_class("md-details")
+        expander.set_hexpand(True)
+        expander.set_resize_toplevel(False)
+        expander.set_label_widget(summary)
+        expander.set_child(content)
+        expanded = self._details_expanded.get(
+            key, bool(open_token.meta.get("open", False))
+        )
+        expander.set_expanded(expanded)
+        expander.connect("notify::expanded", self._on_details_expanded, key)
+        return expander, close + 1
+
+    def _on_details_expanded(
+        self, expander: Gtk.Expander, _pspec, key: str
+    ) -> None:
+        self._details_expanded[key] = expander.get_expanded()
 
     def _render_table(self, tokens: list[Token], start: int) -> tuple[Gtk.Widget, int]:
         close = self._find_close(tokens, start, "table_open", "table_close")
@@ -1233,23 +1337,24 @@ class MarkdownRenderer:
         label.set_wrap(True)
         label.set_selectable(True)
         label.set_xalign(0.0)
+        safe_markup = pango_safe_markup(markup)
         try:
             # Gtk.Label.set_markup only warns on invalid markup and leaves the
             # label empty, so validate with Pango to reach the plain fallback.
             # Pango itself does not know GTK's <a> tag; validate it as a span.
             probe = _ANCHOR_TAG.sub(
                 lambda match: "</span>" if match.group(1) else "<span>",
-                markup,
+                safe_markup,
             )
             Pango.parse_markup(probe, -1, "\x00")
         except GLib.Error:
             log.warning("Invalid Pango markup; falling back to plain text")
             label.set_text(
-                html.unescape(re.sub(r"<[^>]+>", "", markup))
+                html.unescape(re.sub(r"<[^>]+>", "", safe_markup))
             )
         else:
             label.set_use_markup(True)
-            label.set_markup(markup)
+            label.set_markup(safe_markup)
         label.connect("activate-link", self._on_activate_link)
         return label
 

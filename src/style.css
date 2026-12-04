@@ -58,6 +58,16 @@
   padding-left: 12px;
 }
 
+.md-details {
+  border: 1px solid @borders;
+  border-radius: 8px;
+  padding: 6px 10px;
+}
+
+.md-summary {
+  font-weight: 600;
+}
+
 .md-alert {
   border-radius: 8px;
   padding: 10px 14px;

@@ -57,6 +57,7 @@ md_split_sources = [
   'main.py',
   'markdown_parser.py',
   'markdown_view.py',
+  'pango_markup.py',
   'paths.py',
   'preferences.py',
   'preview_vim.py',

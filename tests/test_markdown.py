@@ -11,7 +11,72 @@ sys.path.insert(0, SOURCE_ROOT)
 
 from gi.repository import Gio
 
+from details_cases import DETAILS_NEGATIVE, DETAILS_POSITIVE
+from src.markdown_parser import create_parser
 from src.renderer import MarkdownRenderer
+
+# Collapsible sections are a narrow block-level extension. The parser keeps
+# arbitrary raw HTML disabled, and code/escaped/inline forms stay literal.
+assert create_parser().options["html"] is False
+for opener in ("<details>", "<details   >"):
+    tokens = create_parser().parse(
+        f"{opener}\n<summary>More</summary>\n\nbody\n\n</details>\n"
+    )
+    assert tokens[0].type == "details_open"
+    assert "open" not in tokens[0].attrs, (opener, tokens[0].attrs)
+
+for name, source in DETAILS_POSITIVE.items():
+    tokens = create_parser().parse(source)
+    types = [token.type for token in tokens]
+    assert "details_open" in types, (name, types)
+    assert "details_close" in types, (name, types)
+    assert "summary_open" in types, (name, types)
+    details = next(token for token in tokens if token.type == "details_open")
+    assert bool(details.attrs.get("open") == "") is (name == "open"), name
+    if name in {"closed", "open", "blank-before-summary", "formatted-summary"}:
+        assert any(
+            child.type == "strong_open"
+            for token in tokens
+            if token.type == "inline"
+            for child in token.children or []
+        ), name
+    if name == "nested":
+        assert types.count("details_open") == 2, types
+    if name == "closer-inside-code":
+        assert any(
+            token.type == "fence" and "</details>" in token.content
+            for token in tokens
+        ), types
+    if name == "raw-wrapper-in-body":
+        assert types.count("details_open") == 1, types
+
+for name, source in DETAILS_NEGATIVE.items():
+    tokens = create_parser().parse(source)
+    types = {token.type for token in tokens}
+    assert not {
+        "details_open",
+        "details_close",
+        "summary_open",
+        "summary_close",
+        "html_block",
+        "html_inline",
+    } & types, (name, types)
+    if name in {"fenced-code", "closer-inside-code"}:
+        assert "fence" in types, (name, types)
+    if name == "indented-code":
+        assert "code_block" in types, (name, types)
+    if name == "inline-code":
+        assert any(
+            child.type == "code_inline"
+            for token in tokens
+            for child in token.children or []
+        ), (name, tokens)
+    if name == "inline-code-tag":
+        assert any(
+            child.type == "text" and "<code>" in child.content
+            for token in tokens
+            for child in token.children or []
+        ), (name, tokens)
 
 renderer = MarkdownRenderer()
 

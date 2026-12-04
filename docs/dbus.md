@@ -79,7 +79,10 @@ overridden. Read-only mode never changes the view.
 Enumerated arguments; anything else is `InvalidArgs`:
 
 - `GetRendered` `format`: `html`, `markdown`, `tokens`. An empty string is
-  accepted and behaves like `html`.
+  accepted and behaves like `html`. Collapsible sections use real
+  `<details>`/`<summary>` elements in `html`; `tokens` exposes the dedicated
+  `details_open`, `summary_open`, `summary_close`, and `details_close` token
+  types alongside ordinary body tokens.
 - `FormatPreview` / `FormatApply` `scope`: `document`, `selection`. With no
   selection, `selection` falls back to the whole document.
 - `SetViewMode` `mode`: `both`, `source`, `preview`.

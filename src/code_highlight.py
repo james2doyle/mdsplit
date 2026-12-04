@@ -14,6 +14,8 @@ gi.require_version("GtkSource", "5")
 
 from gi.repository import Gio, GLib, Gtk, GtkSource
 
+from .pango_markup import pango_safe_markup
+
 log = logging.getLogger(__name__)
 
 MAX_HIGHLIGHT_CHARS = 64 * 1024
@@ -82,7 +84,7 @@ def _apply_markup(label: Gtk.Label, buffer: GtkSource.Buffer) -> bool:
     markup = buffer.get_markup(start, end)
     if not markup:
         return False
-    label.set_markup(markup)
+    label.set_markup(pango_safe_markup(markup))
     return True
 
 

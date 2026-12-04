@@ -354,6 +354,8 @@ class PreviewVim:
         for label in self._view.iter_labels():
             if not any(label.has_css_class(c) for c in _HEADING_CLASSES):
                 continue
+            if not label.get_mapped():
+                continue
             y = self._view.widget_y(label)
             if y is not None:
                 yield y, label

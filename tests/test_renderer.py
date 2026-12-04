@@ -27,6 +27,8 @@ if not Gtk.init_check() or Gdk.Display.get_default() is None:
 
 Adw.init()
 
+from details_cases import DETAILS_NEGATIVE, DETAILS_POSITIVE
+from src.markdown_view import MarkdownView
 from src.renderer import MarkdownRenderer
 
 
@@ -35,6 +37,23 @@ def walk(widget):
     child = widget.get_first_child()
     while child is not None:
         yield from walk(child)
+        child = child.get_next_sibling()
+
+
+def walk_with_expanders(widget, seen=None):
+    if seen is None:
+        seen = set()
+    if id(widget) in seen:
+        return
+    seen.add(id(widget))
+    yield widget
+    if isinstance(widget, Gtk.Expander):
+        child = widget.get_child()
+        if child is not None:
+            yield from walk_with_expanders(child, seen)
+    child = widget.get_first_child()
+    while child is not None:
+        yield from walk_with_expanders(child, seen)
         child = child.get_next_sibling()
 
 
@@ -48,6 +67,21 @@ def all_text(root):
         for getter in ("get_text", "get_label"):
             try:
                 value = getattr(label, getter)()
+            except Exception:
+                continue
+            if value:
+                values.append(value)
+    return "\n".join(values)
+
+
+def all_text_with_expanders(root):
+    values = []
+    for widget in walk_with_expanders(root):
+        if not isinstance(widget, Gtk.Label):
+            continue
+        for getter in ("get_text", "get_label"):
+            try:
+                value = getattr(widget, getter)()
             except Exception:
                 continue
             if value:
@@ -332,13 +366,119 @@ with tempfile.TemporaryDirectory() as tmp:
     assert indents[1] > indents[0], indents
     assert indents[2] > indents[1], indents
 
+    # Details elements become native expanders. Code, escaped, inline and
+    # malformed forms remain literal and never create an expander.
+    for name, source in DETAILS_POSITIVE.items():
+        details_renderer = MarkdownRenderer()
+        details_root = details_renderer.render(source)
+        expanders = [
+            widget
+            for widget in walk_with_expanders(details_root)
+            if isinstance(widget, Gtk.Expander)
+        ]
+        assert len(expanders) == (2 if name == "nested" else 1), name
+        assert expanders[0].get_expanded() is (name == "open"), name
+        summary = expanders[0].get_label_widget()
+        assert isinstance(summary, Gtk.Label), name
+        assert not summary.get_selectable(), name
+        expected_summary = "Outer" if name == "nested" else "More"
+        assert expected_summary in summary.get_text(), (
+            name,
+            summary.get_text(),
+        )
+        assert "md-summary" in summary.get_css_classes(), name
+        assert expanders[0].get_child() is not None, name
+        assert "md-details" in expanders[0].get_css_classes(), name
+        text = all_text_with_expanders(details_root)
+        if name == "formatted-summary":
+            assert "More bold and emphasis" in text, text
+            assert "one" in text and "two" in text, text
+        elif name == "nested":
+            assert "Inner body." in text, text
+        elif name == "closer-inside-code":
+            assert "Still body." in text, text
+        elif name == "raw-wrapper-in-body":
+            assert "After wrapper." in text, text
+        else:
+            assert "Hidden body." in text, (name, text)
+
+    for name, source in DETAILS_NEGATIVE.items():
+        details_root = MarkdownRenderer().render(source)
+        assert not [
+            widget
+            for widget in walk_with_expanders(details_root)
+            if isinstance(widget, Gtk.Expander)
+        ], name
+        assert "<details" in all_text_with_expanders(details_root), name
+
+    # A user toggle survives the renderer's full-tree live-preview rebuild.
+    stateful = MarkdownRenderer()
+    source = DETAILS_POSITIVE["closed"]
+    first = [
+        widget
+        for widget in walk(stateful.render(source))
+        if isinstance(widget, Gtk.Expander)
+    ][0]
+    assert not first.get_expanded()
+    first.set_expanded(True)
+    assert stateful._details_expanded == {"details-0": True}
+    second = [
+        widget
+        for widget in walk(stateful.render(source))
+        if isinstance(widget, Gtk.Expander)
+    ][0]
+    assert second.get_expanded(), "expanded state was not restored"
+
+    # Internal anchors reveal collapsed ancestors before scrolling.
+    anchor_renderer = MarkdownRenderer()
+    anchor_renderer.render(
+        "<details>\n"
+        "<summary>More</summary>\n\n"
+        "## Hidden heading\n\n"
+        "</details>\n"
+    )
+    anchor = anchor_renderer.get_anchor("hidden-heading")
+    assert anchor is not None
+    anchor_view = MarkdownView()
+    anchor_view._renderer = anchor_renderer
+    assert anchor_view._expand_ancestors(anchor)
+    assert not anchor_view._expand_ancestors(anchor)
+    anchor_view.shutdown()
+
+    # Collapsed body labels are detached from normal traversal, so preview
+    # search/heading navigation cannot target them. Expanding reveals them.
+    visibility_view = MarkdownView()
+    visibility_view.set_markdown(
+        "<details>\n"
+        "<summary>More</summary>\n\n"
+        "## Hidden heading\n\n"
+        "</details>\n"
+    )
+    assert "Hidden heading" not in [
+        label.get_text() for label in visibility_view.iter_labels()
+    ]
+    hidden_anchor = visibility_view.renderer.get_anchor("hidden-heading")
+    assert hidden_anchor is not None
+    assert visibility_view._expand_ancestors(hidden_anchor)
+    assert "Hidden heading" in [
+        label.get_text() for label in visibility_view.iter_labels()
+    ]
+    visibility_view.shutdown()
+
     # The plain-text markup fallback decodes escaped entities.
     fallback = MarkdownRenderer()._make_label("Tom &amp; Jerry < U")
     assert fallback.get_text() == "Tom & Jerry < U", fallback.get_text()
 
-    assert "WebKit" not in sys.modules, "renderer must not use WebKit"
+    # Decoration colors from Pango producers may include an alpha byte that
+    # Pango itself cannot parse. Keep the label as markup instead of losing
+    # its formatting to the plain-text fallback.
+    tinted = MarkdownRenderer()._make_label(
+        '<span underline_color="#c01c28ff" underline="error">:</span>'
+    )
+    assert tinted.get_use_markup(), tinted.get_label()
+    assert tinted.get_text() == ":", tinted.get_label()
 
-    from src.markdown_view import MarkdownView
+    assert "WebKit" not in sys.modules, "renderer must not use WebKit"
 
     view = MarkdownView()
     view.renderer.render = lambda *_args, **_kwargs: (_ for _ in ()).throw(

@@ -35,6 +35,7 @@ except (ImportError, ValueError):
 import cairo
 
 from .markdown_parser import create_parser, has_valid_underline_inline
+from .pango_markup import pango_safe_markup
 from .paths import contained_file, document_root
 from .renderer import MarkdownRenderer
 
@@ -392,11 +393,29 @@ def render_html(
         )
         return f"{caption}</figure>"
 
+    def details_open_rule(tokens, idx, _options, _env):
+        token = tokens[idx]
+        open_attr = " open" if token.meta.get("open") else ""
+        return f"<details{open_attr}>\n"
+
+    def details_close_rule(_tokens, _idx, _options, _env):
+        return "</details>\n"
+
+    def summary_open_rule(_tokens, _idx, _options, _env):
+        return "<summary>"
+
+    def summary_close_rule(_tokens, _idx, _options, _env):
+        return "</summary>\n"
+
     parser.renderer.rules["image"] = image_rule
     parser.renderer.rules["link_open"] = link_rule
     parser.renderer.rules["text"] = _text_rule
     parser.renderer.rules["paragraph_open"] = paragraph_open_rule
     parser.renderer.rules["paragraph_close"] = paragraph_close_rule
+    parser.renderer.rules["details_open"] = details_open_rule
+    parser.renderer.rules["details_close"] = details_close_rule
+    parser.renderer.rules["summary_open"] = summary_open_rule
+    parser.renderer.rules["summary_close"] = summary_close_rule
 
     tokens = parser.parse(text)
 
@@ -584,7 +603,7 @@ class _PdfWriter:
         layout.set_wrap(
             Pango.WrapMode.CHAR if monospace else Pango.WrapMode.WORD_CHAR
         )
-        layout.set_markup(markup, -1)
+        layout.set_markup(pango_safe_markup(markup), -1)
         return layout
 
     def _draw_layout(
@@ -767,6 +786,9 @@ class _PdfWriter:
                 self._end_bar()
                 index = close + 1
                 first_prefix = None
+            elif kind == "details_open":
+                index = self._details(tokens, index, indent)
+                first_prefix = None
             elif kind in ("fence", "code_block"):
                 self._draw_code(token.content, indent)
                 index += 1
@@ -794,6 +816,40 @@ class _PdfWriter:
             else:
                 index += 1
         return index
+
+    def _details(
+        self, tokens: list[Token], start: int, indent: float
+    ) -> int:
+        close = _find_close(tokens, start, "details_open", "details_close")
+        body_start = start + 1
+        summary_inline = None
+        if (
+            start + 3 < close
+            and tokens[start + 1].type == "summary_open"
+            and tokens[start + 2].type == "inline"
+            and tokens[start + 3].type == "summary_close"
+        ):
+            summary_inline = tokens[start + 2]
+            body_start = start + 4
+
+        summary = (
+            self._inline(summary_inline) if summary_inline is not None else ""
+        )
+        if not summary.strip():
+            summary = GLib.markup_escape_text(_("Details"))
+        self._draw_text(
+            summary,
+            indent=indent,
+            bold=True,
+            spacing_before=10,
+            spacing_after=4,
+        )
+        self._start_bar(indent + 3)
+        try:
+            self.blocks(tokens, body_start, close, indent=indent + 14)
+        finally:
+            self._end_bar()
+        return close + 1
 
     def _list(
         self, tokens: list[Token], start: int, indent: float

@@ -30,6 +30,7 @@ A native GNOME Markdown editor with a live **GitHub-Flavored Markdown** preview.
 | Code blocks | below | `Gtk.Label` |
 | Images | at the end | `Gtk.Picture` |
 | Alerts | this page | styled `Gtk.Box` |
+| Collapsible sections | below | `Gtk.Expander` |
 
 > [!TIP]
 > Press **F9** to cycle between both panes, source only, and preview only.
@@ -50,6 +51,23 @@ Inline code such as `Ctrl+Shift+R` formats the document or selection.
 
 > Markdown is a lightweight markup language for creating formatted text using a
 > plain-text editor.
+
+## Collapsible sections
+
+<details>
+<summary>Click to expand this section</summary>
+
+The body is regular Markdown, so it can contain **formatting**, lists, links,
+code blocks, images, and nested details sections.
+
+</details>
+
+<details open>
+<summary>This section starts open</summary>
+
+Add the `open` attribute to `<details>` for an initially expanded section.
+
+</details>
 
 ## Try it
 
@@ -154,9 +172,11 @@ revision/ETag safety, save/export, read-only mode, Flatpak and `gdbus`.
 
 ## Security
 
-Raw HTML is disabled. A balanced `<u>...</u>` pair is the only inline HTML tag
-rendered as formatting. Remote images stay off until you enable **Load Remote
-Images**; local images are decoded asynchronously with size limits.
+Raw HTML is disabled except for two narrow cases: a balanced `<u>...</u>` pair
+for inline formatting, and block-level `<details>`/`<summary>` collapsible
+sections. Details in code blocks or inline code stay literal. Remote images
+stay off until you enable **Load Remote Images**; local images are decoded
+asynchronously with size limits.
 
 ## Learn more
 

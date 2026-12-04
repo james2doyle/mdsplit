@@ -18,6 +18,7 @@ import gi
 gi.require_version("GLib", "2.0")
 from gi.repository import GLib
 
+from details_cases import DETAILS_NEGATIVE, DETAILS_POSITIVE
 from src import exporting as exporting_module
 from src.exporting import render_html, write_pdf
 from src.markdown_parser import create_parser
@@ -57,6 +58,12 @@ def make_png(width: int, height: int) -> bytes:
         + chunk(b"IDAT", zlib.compress(raw))
         + chunk(b"IEND", b"")
     )
+
+
+def exported_body(document: str) -> str:
+    return document.split('<main class="md-document">', 1)[1].split(
+        "</main>", 1
+    )[0]
 
 
 with tempfile.TemporaryDirectory() as tmp:
@@ -163,6 +170,37 @@ with tempfile.TemporaryDirectory() as tmp:
     assert "<p><u>ok</u></p>" in underline, underline
     assert "&lt;u&gt;unclosed" in underline, underline
 
+    # Only canonical block-level details become real HTML elements. The
+    # export stylesheet already styles them; code and inline forms stay
+    # escaped text.
+    for name, source in DETAILS_POSITIVE.items():
+        body = exported_body(render_html(source, title="Details"))
+        assert "<details" in body, (name, body)
+        assert "<summary>" in body, (name, body)
+        assert "</summary>" in body, (name, body)
+        assert "</details>" in body, (name, body)
+        assert ("<details open>" in body) is (name == "open"), (name, body)
+        if name == "nested":
+            assert body.count("<details>") == 2, body
+        if name == "formatted-summary":
+            assert "<strong>bold</strong>" in body, body
+            assert "<em>emphasis</em>" in body, body
+            assert "<li>one</li>" in body, body
+        if name == "closer-inside-code":
+            assert "&lt;/details&gt;" in body, body
+            assert "Still body." in body, body
+        if name == "raw-wrapper-in-body":
+            assert body.count("<details>") == 1, body
+            assert "&lt;details&gt;" in body, body
+            assert "After wrapper." in body, body
+
+    for name, source in DETAILS_NEGATIVE.items():
+        body = exported_body(render_html(source, title="Literal"))
+        assert "<details" not in body, (name, body)
+        assert "<summary>" not in body, (name, body)
+        assert "&lt;details" in body, (name, body)
+        assert "<script>" not in body, (name, body)
+
     pdf = root / "export.pdf"
     pages = write_pdf(
         "# PDF title\n\n"
@@ -265,6 +303,48 @@ with tempfile.TemporaryDirectory() as tmp:
     assert "<!-- kept indent -->" in drawn_text, drawn_text
     assert comment_pdf.read_bytes().startswith(b"%PDF")
 
+    # PDF has no interactive disclosure. It still prints the summary and the
+    # complete body, while details markup inside code stays code.
+    details_pdf = root / "details.pdf"
+    drawn_text: list[str] = []
+    drawn_code: list[str] = []
+    original_text = exporting_module._PdfWriter._draw_text
+    original_code = exporting_module._PdfWriter._draw_code
+
+    def record_details_text(self, markup, **kwargs):
+        drawn_text.append(markup)
+        return original_text(self, markup, **kwargs)
+
+    def record_details_code(self, text, indent):
+        drawn_code.append(text)
+        return original_code(self, text, indent)
+
+    exporting_module._PdfWriter._draw_text = record_details_text
+    exporting_module._PdfWriter._draw_code = record_details_code
+    try:
+        write_pdf(
+            DETAILS_POSITIVE["closed"]
+            + "\n"
+            + DETAILS_NEGATIVE["fenced-code"]
+            + "\n"
+            + DETAILS_NEGATIVE["inline-code"],
+            details_pdf,
+            title="Details",
+            base_dir=root,
+        )
+    finally:
+        exporting_module._PdfWriter._draw_text = original_text
+        exporting_module._PdfWriter._draw_code = original_code
+    pdf_text = "\n".join(drawn_text)
+    pdf_code = "\n".join(drawn_code)
+    assert "More" in pdf_text, pdf_text
+    assert "Hidden <b>body</b>." in pdf_text, pdf_text
+    assert "<details>" not in pdf_text, pdf_text
+    assert "&lt;details&gt;" in pdf_text, pdf_text
+    assert "<details>" in pdf_code, pdf_code
+    assert "<summary>More</summary>" in pdf_code, pdf_code
+    assert details_pdf.read_bytes().startswith(b"%PDF")
+
     # Tables become a real grid: full content width, header fill and
     # borders, per-column alignment, and a repeated header on later pages.
     probe_surface = exporting_module.cairo.PDFSurface(
@@ -289,6 +369,23 @@ with tempfile.TemporaryDirectory() as tmp:
     )
     assert abs(sum(probe_widths) - probe.content_width) < 0.01
     probe_surface.finish()
+
+    # Pango cannot parse #RRGGBBAA on decoration color attributes. The PDF
+    # layout boundary must normalize it instead of producing an empty layout.
+    tinted_surface = exporting_module.cairo.PDFSurface(
+        None,
+        exporting_module._PAGE_WIDTH,
+        exporting_module._PAGE_HEIGHT,
+    )
+    tinted_writer = exporting_module._PdfWriter(
+        tinted_surface, base_dir=root, base_file=None
+    )
+    tinted_layout = tinted_writer._layout(
+        '<span underline_color="#c01c28ff" underline="error">:</span>',
+        200,
+    )
+    assert tinted_layout.get_text() == ":"
+    tinted_surface.finish()
 
     grids = []
     original_grid = exporting_module._PdfWriter._draw_table_grid

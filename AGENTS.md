@@ -67,7 +67,11 @@ list of commands.
   `src/renderer.py` tokens; keep the parser behavior GFM-compatible.
 - Raw HTML stays disabled (`html: False`). The only promoted inline tag is a
   balanced, correctly nested `<u>`/`</u>` pair; code spans, unbalanced tags and
-  pairs that cross emphasis or link boundaries remain literal.
+  pairs that cross emphasis or link boundaries remain literal. Block-level
+  `<details>`/`<details open>` with an optional leading `<summary>` has a narrow
+  parser rule in `src/markdown_parser.py`; its body is parsed as Markdown.
+  Other attributes, raw HTML wrappers, malformed/unclosed tags, and details in
+  fenced, indented, or inline code remain literal. Do not enable `html` globally.
 - Resolve document-relative links and images through `src/paths.py`; never
   open or embed a path that resolves outside the document directory.
   Escape every text fragment with `GLib.markup_escape_text` before putting it
@@ -168,19 +172,21 @@ settings.set_string('view-mode', 'source')
 [Edit] src/editing.py (surround/link completion/formatting/search),
   src/formatting.py (Markdown source normalization and diff summaries),
   src/links.py (source link detection and resolution)
-[Preview] src/renderer.py (tokens -> widgets), src/code_highlight.py
-  (native code-block highlighting), src/markdown_view.py (scroll/theme),
+[Preview] src/renderer.py (tokens -> widgets, native Gtk.Expander sections),
+  src/code_highlight.py (native code-block highlighting), src/pango_markup.py
+  (Pango color compatibility), src/markdown_view.py (scroll/theme/expansion),
   src/preview_vim.py (Vim navigation/search for the preview),
-  src/markdown_parser.py (shared GFM parser)
-[Export] src/exporting.py (standalone HTML and styled PDF),
-  src/export.css (HTML export stylesheet, inlined at export)
+  src/markdown_parser.py (shared GFM parser + narrow details block rule)
+[Export] src/exporting.py (standalone HTML and styled PDF, including static
+  details), src/export.css (HTML export stylesheet, inlined at export)
 [Prefs] src/preferences.py (settings-backed preferences dialog)
 [Data] data/*.gschema.xml, data/*.desktop.in, data/*.metainfo.xml.in,
   data/icons/hicolor/*/apps/*.svg
 [Vendor] src/vendor/markdown_it, mdit_py_plugins, mdurl, LICENSES
-[Tests] tests/test_document.py, test_markdown.py, test_code_highlight.py,
-  test_fileio.py, test_editing.py, test_links.py, test_lists.py, test_export.py,
-  test_logging.py, test_filechanges.py, test_session.py, test_recovery.py, test_spellcheck.py,
+[Tests] tests/details_cases.py (shared details fixtures); test_document.py,
+  test_markdown.py, test_code_highlight.py, test_fileio.py, test_editing.py,
+  test_links.py, test_lists.py, test_export.py, test_logging.py,
+  test_filechanges.py, test_session.py, test_recovery.py, test_spellcheck.py,
   test_formatting.py, test_resources.py, test_preview_vim.py,
   test_startup.py (headless);
   test_renderer.py, test_window.py, test_lifecycle.py, test_preferences.py,
@@ -202,6 +208,12 @@ settings.set_string('view-mode', 'source')
 - `Gtk.Picture` with `can_shrink=True` can be allocated 0 height after loading
   an SVG in a scrolled preview. `_size_picture()` sets an explicit height
   request (capped at 360 px); preserve that when changing image code.
+- A collapsed `Gtk.Expander` detaches its `child` from the normal widget tree.
+  `MarkdownView.iter_labels()` therefore skips collapsed content, but an
+  ancestor walk from a body widget cannot find its expander. The renderer's
+  `_details_ancestors` index maps detached widgets to their expanders so
+  `scroll_to_anchor()` can reveal them. Tests that inspect collapsed bodies
+  must walk `Gtk.Expander.get_child()` explicitly.
 - `blocks, _ = ...` shadows gettext's `_()` in that function and raises
   `UnboundLocalError` on `_("...")`. Use `_ignored` or another name.
 - Blueprint object-valued properties end with `;` after the closing brace:
