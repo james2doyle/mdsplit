@@ -132,4 +132,43 @@ template $MdSplitPreferencesDialog: Adw.PreferencesDialog {
       }
     }
   }
+
+  Adw.PreferencesPage {
+    title: _("Plugins");
+    icon-name: "application-x-addon-symbolic";
+
+    Adw.PreferencesGroup {
+      title: _("Plugin Support");
+      description: _("Plugins are trusted code with the same access as MD Split. Install only plugins you trust; new plugins stay disabled until you enable them.");
+
+      Adw.SwitchRow switch_plugins_enabled {
+        title: _("Enable Plugins");
+        subtitle: _("Allow enabled plugins to add editor context-menu commands");
+      }
+
+      Adw.ActionRow {
+        title: _("Plugin Folder");
+        subtitle: _("Install plugins in the per-user folder, then enable them below");
+
+        [suffix]
+        Box {
+          spacing: 6;
+          valign: center;
+
+          Button button_reload_plugins {
+            label: _("Reload");
+          }
+
+          Button button_open_plugins_folder {
+            label: _("Open Folder");
+          }
+        }
+      }
+    }
+
+    Adw.PreferencesGroup plugins_group {
+      title: _("Installed Plugins");
+      description: _("Enabled plugins can run commands from the editor’s right-click menu.");
+    }
+  }
 }

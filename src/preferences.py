@@ -14,8 +14,9 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Gdk", "4.0")
 gi.require_version("Adw", "1")
 gi.require_version("Gio", "2.0")
+gi.require_version("GLib", "2.0")
 
-from gi.repository import Adw, Gdk, Gio, Gtk
+from gi.repository import Adw, Gdk, Gio, GLib, Gtk
 
 from . import APP_ID, spellcheck
 from .cli_install import (
@@ -52,6 +53,12 @@ class MdSplitPreferencesDialog(Adw.PreferencesDialog):
     switch_format_on_save = Gtk.Template.Child("switch_format_on_save")
     switch_remote_images = Gtk.Template.Child("switch_remote_images")
     switch_vim_mode = Gtk.Template.Child("switch_vim_mode")
+    switch_plugins_enabled = Gtk.Template.Child("switch_plugins_enabled")
+    plugins_group = Gtk.Template.Child("plugins_group")
+    button_reload_plugins = Gtk.Template.Child("button_reload_plugins")
+    button_open_plugins_folder = Gtk.Template.Child(
+        "button_open_plugins_folder"
+    )
     install_cli_group = Gtk.Template.Child("install_cli_group")
     install_cli_row = Gtk.Template.Child("install_cli_row")
     button_install_cli = Gtk.Template.Child("button_install_cli")
@@ -103,12 +110,33 @@ class MdSplitPreferencesDialog(Adw.PreferencesDialog):
             ("format-on-save", self.switch_format_on_save),
             ("remote-images", self.switch_remote_images),
             ("vim-mode", self.switch_vim_mode),
+            ("plugins-enabled", self.switch_plugins_enabled),
         ):
             key = "backup-files" if setting == "backups" else setting
             self._settings.bind(
                 key, row, "active", Gio.SettingsBindFlags.DEFAULT
             )
             self._bindings.append((row, "active"))
+
+        self._plugin_rows: list[Adw.ActionRow] = []
+        self._plugin_registry_remove = None
+        self._plugin_refresh_idle = 0
+        self.button_reload_plugins.connect(
+            "clicked", self._on_reload_plugins
+        )
+        self.button_open_plugins_folder.connect(
+            "clicked", self._on_open_plugins_folder
+        )
+        app = Gio.Application.get_default()
+        if app is not None and hasattr(app, "ensure_plugin_runtime"):
+            app.ensure_plugin_runtime()
+            if app.plugin_registry is not None:
+                self._plugin_registry_remove = (
+                    app.plugin_registry.add_listener(
+                        self._schedule_plugin_refresh
+                    )
+                )
+        self._refresh_plugins_ui()
 
         self._window_handlers: list[int] = []
         self._setup_spin(
@@ -343,6 +371,108 @@ class MdSplitPreferencesDialog(Adw.PreferencesDialog):
             )
             self.button_install_cli.set_label(_("Install"))
 
+    def _schedule_plugin_refresh(self) -> None:
+        if self._plugin_refresh_idle:
+            return
+        self._plugin_refresh_idle = GLib.idle_add(
+            self._refresh_plugins_idle
+        )
+
+    def _refresh_plugins_idle(self) -> bool:
+        self._plugin_refresh_idle = 0
+        self._refresh_plugins_ui()
+        return False
+
+    def _refresh_plugins_ui(self) -> None:
+        for row in self._plugin_rows:
+            self.plugins_group.remove(row)
+        self._plugin_rows.clear()
+
+        app = Gio.Application.get_default()
+        registry = getattr(app, "plugin_registry", None) if app else None
+        if registry is None:
+            return
+        if not registry.plugins and not registry.issues:
+            row = Adw.ActionRow(
+                title=_("No plugins installed"),
+                subtitle=str(registry.roots[0]),
+            )
+            self.plugins_group.add(row)
+            self._plugin_rows.append(row)
+        for plugin in registry.plugins:
+            row = Adw.ActionRow()
+            row.set_title(plugin.name)
+            row.set_subtitle(
+                _("{plugin_id} · v{version} · {count} commands").format(
+                    plugin_id=plugin.id,
+                    version=plugin.version,
+                    count=len(plugin.commands),
+                )
+            )
+            row.set_tooltip_text(str(plugin.path))
+            switch = Gtk.Switch(
+                active=plugin.enabled,
+                sensitive=registry.global_enabled,
+                valign=Gtk.Align.CENTER,
+            )
+            switch.connect(
+                "notify::active", self._on_plugin_switch, plugin.id
+            )
+            row.add_suffix(switch)
+            self.plugins_group.add(row)
+            self._plugin_rows.append(row)
+        for issue in registry.issues:
+            row = Adw.ActionRow()
+            row.set_title(issue.path.name or str(issue.path))
+            row.set_subtitle(issue.message)
+            row.set_tooltip_text(str(issue.path))
+            row.add_css_class("error")
+            self.plugins_group.add(row)
+            self._plugin_rows.append(row)
+
+    def _on_plugin_switch(
+        self, switch: Gtk.Switch, _pspec, plugin_id: str
+    ) -> None:
+        app = Gio.Application.get_default()
+        registry = getattr(app, "plugin_registry", None) if app else None
+        if registry is not None:
+            registry.set_plugin_enabled(plugin_id, switch.get_active())
+
+    def _on_reload_plugins(self, _button) -> None:
+        app = Gio.Application.get_default()
+        if app is not None and hasattr(app, "reload_plugins"):
+            app.reload_plugins()
+        self._schedule_plugin_refresh()
+
+    def _on_open_plugins_folder(self, _button) -> None:
+        from .plugins import plugin_root
+
+        root = plugin_root()
+        try:
+            root.mkdir(parents=True, exist_ok=True)
+        except OSError as error:
+            self._show_plugin_error(
+                _("Could not create plugin folder"), str(error)
+            )
+            return
+        launcher = Gtk.FileLauncher.new(Gio.File.new_for_path(str(root)))
+        launcher.launch(None, None, self._on_plugin_folder_launched, None)
+
+    def _on_plugin_folder_launched(self, launcher, result, _data) -> None:
+        try:
+            launcher.launch_finish(result)
+        except GLib.Error as error:
+            self._show_plugin_error(
+                _("Could not open plugin folder"), error.message
+            )
+
+    def _show_plugin_error(self, heading: str, message: str) -> None:
+        dialog = Adw.AlertDialog(heading=heading, body=message)
+        dialog.add_response("close", _("Close"))
+        dialog.set_close_response("close")
+        dialog.set_default_response("close")
+        dialog.present(self)
+
     def _on_background_clicked(
         self, _gesture, _n_press: int, x: float, y: float
     ) -> None:
@@ -374,6 +504,12 @@ class MdSplitPreferencesDialog(Adw.PreferencesDialog):
         return False
 
     def _on_closed(self, *_args) -> None:
+        if self._plugin_refresh_idle:
+            GLib.source_remove(self._plugin_refresh_idle)
+            self._plugin_refresh_idle = 0
+        if self._plugin_registry_remove is not None:
+            self._plugin_registry_remove()
+            self._plugin_registry_remove = None
         if self._appearance_handler:
             self._settings.disconnect(self._appearance_handler)
             self._appearance_handler = 0

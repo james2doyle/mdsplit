@@ -363,7 +363,11 @@ class AgentDBusInterface:
                 text,
                 _dict_u(edit_values, "start", 0),
                 _dict_u(edit_values, "end", 0),
-                _dict_str(edit_values, "destination", _dict_str(edit_values, "link", "")),
+                _dict_str(
+                    edit_values,
+                    "destination",
+                    _dict_str(edit_values, "link", ""),
+                ),
             )
         elif kind == "insert_image":
             edit = editing.insert_image(
@@ -399,6 +403,8 @@ class AgentDBusInterface:
         else:
             raise ValueError(f"unknown edit kind {kind!r}")
 
+        if edit is None:
+            raise ValueError(f"{kind} could not be applied")
         return self._apply_agent_edit(window, edit, kind=kind, match_count=match_count)
 
     def _apply_undo_redo(self, window: MdSplitWindow, *, redo: bool) -> dict[str, GLib.Variant]:
@@ -685,6 +691,30 @@ class AgentDBusInterface:
             match_count=match_count,
             before_revision=before_revision,
         )
+
+    # -- plugin bridge ---------------------------------------------------
+    # Plugin1 reuses the same snapshot/edit paths but must not trigger the
+    # agent-specific "switch to preview-only" behavior.
+
+    def plugin_window(self, window_id: str) -> MdSplitWindow:
+        return self._find_window(window_id, auto_preview=False)
+
+    def plugin_context(self, window: MdSplitWindow) -> dict[str, GLib.Variant]:
+        return self._document_snapshot(window)
+
+    def plugin_check_revision(
+        self, window: MdSplitWindow, expected_revision: int
+    ) -> None:
+        self._check_revision(window, expected_revision)
+
+    def plugin_apply_edit(
+        self,
+        window: MdSplitWindow,
+        edit: editing.TextEdit,
+        *,
+        kind: str,
+    ) -> dict[str, GLib.Variant]:
+        return self._apply_agent_edit(window, edit, kind=kind)
 
     def _agent_result(
         self,

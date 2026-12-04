@@ -7,7 +7,8 @@
 - [Release builds](releasing.md) — tagged source archives, native release builds, the published Flatpak repository, Flatpak bundles, and AppImages
 - [AppImage](appimage.md) — container build, bundled runtime, verification, and limits
 - [Flathub checklist](flathub.md) — AppStream, icons, pinned sources, permissions, and submission
-- [Security model](security.md) — raw HTML, links, remote images, limits, and export
+- [Security model](security.md) — raw HTML, links, remote images, limits, export, and plugin trust
+- [Context-menu plugins](plugins.md) — manifests, enablement, the Plugin1 D-Bus API, examples, limits, and security
 - [Settings](settings.md) — GSettings keys, defaults, persistence, and CLI overrides
 - [Troubleshooting](troubleshooting.md) — local builds, stale UI, Flatpak errors, and display tests
 - [Screenshots](screenshots.md) — capturing and updating the AppStream screenshot

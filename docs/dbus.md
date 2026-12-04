@@ -43,6 +43,31 @@ or signal in that XML, so `--dbus-help` and plain introspection both show them.
 existing GApplication mechanisms; the `Agent1` custom object does not re-expose
 them. No agent method quits the app; no hidden dialogs.
 
+## Plugin1 context-menu API
+
+Context-menu plugins use a separate, narrower interface:
+
+- **Interface:** `io.github.james2doyle.MdSplit.Plugin1`, version `1`
+- **Object path:** `/io/github/james2doyle/MdSplit/plugins`
+- **Canonical XML:** `src/plugin_dbus.xml`
+- **Methods:** `OpenEditor`, `BeginInvocation`, `GetContext`, `ApplyResult`
+
+`OpenEditor` creates or presents an editor without session-restore side
+effects and without changing view mode. `BeginInvocation` creates a standalone
+invocation; `GetContext` returns its pinned document/selection snapshot;
+`ApplyResult` applies one atomic result with `expected_revision` and consumes
+the invocation for `replace-selection` and `insert-after-selection` outputs.
+`new-instance` outputs are opened by the script itself and reject
+`ApplyResult`. Plugin calls reuse Agent1's snapshot/edit internals with
+`auto_preview=False`, so they do **not** trigger Agent1's preview-only switch.
+Stale revisions return `Plugin1.Error.Conflict`; Agent1 read-only mode also
+rejects `ApplyResult` with `Plugin1.Error.ReadOnly`.
+
+No new CLI flags or Flatpak permissions are needed. Standalone callers can use
+`OpenEditor` or the existing `org.freedesktop.Application.Activate`/`Open`
+methods. See [plugins.md](plugins.md) for the manifest, invocation fields,
+limits, security model, and examples.
+
 ## GVariant types
 
 Explicit typed `GVariant`, no `maybe`. Common: `s` string, `u` uint32, `b`

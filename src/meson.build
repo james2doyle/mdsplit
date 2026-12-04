@@ -59,6 +59,9 @@ md_split_sources = [
   'markdown_view.py',
   'pango_markup.py',
   'paths.py',
+  'plugin_dbus.py',
+  'plugin_runner.py',
+  'plugins.py',
   'preferences.py',
   'preview_vim.py',
   'recovery.py',
@@ -108,6 +111,12 @@ test_env = [
 
 test('Document model', python3, args: [files('../tests/test_document.py')],
   env: test_env)
+test('Plugin manifest and registry', python3,
+  args: [files('../tests/test_plugins.py')],
+  env: test_env)
+test('Plugin process runner', python3,
+  args: [files('../tests/test_plugin_runner.py')],
+  env: test_env)
 test('Markdown markup', python3, args: [files('../tests/test_markdown.py')],
   env: test_env)
 test('Native code highlighting', python3, args: [files('../tests/test_code_highlight.py')],
@@ -127,12 +136,20 @@ test('Markdown formatting', python3, args: [files('../tests/test_formatting.py')
 test('Window smoke test', python3, args: [files('../tests/test_window.py')],
   depends: test_schemas,
   env: test_env)
+test('Plugin context menu', python3,
+  args: [files('../tests/test_plugin_menu.py')],
+  depends: test_schemas,
+  env: test_env)
 test('Native Markdown renderer', python3, args: [files('../tests/test_renderer.py')],
   env: test_env)
 test('Application lifecycle', python3, args: [files('../tests/test_lifecycle.py')],
   depends: test_schemas,
   env: test_env)
 test('Preferences dialog', python3, args: [files('../tests/test_preferences.py')],
+  depends: test_schemas,
+  env: test_env)
+test('Plugin preferences', python3,
+  args: [files('../tests/test_plugin_preferences.py')],
   depends: test_schemas,
   env: test_env)
 test('View modes', python3, args: [files('../tests/test_view_modes.py')],
@@ -182,6 +199,18 @@ test('Agent1 persistence gap coverage', dbus_run_session,
   env: test_env)
 test('Agent1 render/external signals', dbus_run_session,
   args: ['--', python3.full_path(), files('../tests/test_agent_dbus_signals.py')],
+  depends: test_schemas,
+  env: test_env)
+test('Plugin1 D-Bus', dbus_run_session,
+  args: ['--', python3.full_path(), files('../tests/test_plugin_dbus.py')],
+  depends: test_schemas,
+  env: test_env)
+test('Plugin examples', dbus_run_session,
+  args: ['--', python3.full_path(), files('../tests/test_plugin_examples.py')],
+  depends: test_schemas,
+  env: test_env)
+test('Plugin1 OpenEditor', dbus_run_session,
+  args: ['--', python3.full_path(), files('../tests/test_plugin_open.py')],
   depends: test_schemas,
   env: test_env)
 endif

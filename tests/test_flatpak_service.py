@@ -25,6 +25,8 @@ assert not any(arg == "--own-name=*" for arg in finish_args), finish_args
 assert not any(arg == "--talk-name=*" for arg in finish_args), finish_args
 assert not any(arg.startswith("--system-own-name=") for arg in finish_args), finish_args
 assert not any(arg.startswith("--system-talk-name=") for arg in finish_args), finish_args
+# Plugins use the existing session bus; no host-spawn escape hatch.
+assert not any("org.freedesktop.Flatpak" in arg for arg in finish_args), finish_args
 # Still no extra filesystem permissions.
 assert "--filesystem=host" not in finish_args, finish_args
 assert "--filesystem=host-root" not in finish_args, finish_args

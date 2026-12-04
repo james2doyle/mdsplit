@@ -98,6 +98,10 @@ oversized document. Large-document word counting is also paused.
   user; the app never reloads over unsaved text without confirmation.
 - Spell checking uses the system libspelling and dictionary provider. Personal
   dictionary entries are managed by that provider.
+- The LLM example writes new-instance responses under the per-user cache
+  directory with mode `0600`, falling back to `~/.cache/md-split/llm` when
+  `XDG_CACHE_HOME` is outside home (for example, `/tmp`). They are not deleted
+  automatically; the new instance keeps them available for Save As.
 
 ## Flatpak sandbox
 
@@ -152,6 +156,42 @@ D-Bus.
   `Gio.FileMonitor` + `filechanges` preserved; optional pycairo lazily for PDF.
 - Existing `org.gtk.Actions` is reused unchanged; Agent1 read-only does not
   re-implement or sandbox ordinary GTK actions.
+
+## Context-menu plugins
+
+Plugins are explicitly installed, trusted native code, not sandboxed
+extensions. They are disabled until the user enables their manifest ID. The
+security boundary is the user's install/enable action, not the document.
+
+- Discovery reads `plugin.json` under `$XDG_DATA_HOME/md-split/plugins` only.
+  It never loads plugins relative to a document, imports plugin Python, or
+  executes a command while scanning or building menus.
+- Manifests are validated: API version, IDs, duplicate IDs, command count,
+  `argv`, environment names, timeout, and executable paths. Symlinked plugin
+  directories and manifests are rejected. Relative executables must stay
+  inside the plugin directory and be executable.
+- The runner uses `Gio.SubprocessLauncher.spawnv()` with an argument vector,
+  never `sh -c`. It sets the plugin directory as cwd, passes a minimal
+  environment plus manifest-declared names, caps stdout/stderr at 1 MiB each,
+  and kills on timeout, cancellation, or excess output.
+- Plugin1 D-Bus (`src/plugin_dbus.xml`) is narrower than Agent1. It does not
+  switch the view to preview-only. Each invocation pins `document_id`,
+  revision, input/output mode, and target range. For edit outputs, `ApplyResult` requires the
+  expected revision, consumes the invocation, and applies one undoable edit.
+  `new-instance` outputs are opened by the script and reject `ApplyResult`.
+  Stale calls return `Conflict` rather than overwriting newer text.
+- Agent1 read-only mode also rejects plugin results. Closing a window or
+  quitting cancels its running plugins. An edit already committed by a plugin
+  is not rolled back if the process later fails.
+- Plugins inherit the app's OS/sandbox privileges. In Flatpak that includes
+  the shared home directory, network, and session bus. `flatpak-spawn --host`
+  is not used, and no broad host D-Bus permission is added. D-Bus is not an
+  authorization boundary against a malicious plugin.
+- The app does not log prompts, document text, script output, or environment
+  values. Provider credentials belong to the plugin; the manifest `env`
+  allowlist passes selected variables without storing them in GSettings.
+
+See [plugins.md](plugins.md) for the manifest, API, limits, and examples.
 
 ## Reporting
 

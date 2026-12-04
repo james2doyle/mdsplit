@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+MD Split plugin context-menu interface.
+
+Versioned interface: io.github.james2doyle.MdSplit.Plugin1
+Object path: /io/github/james2doyle/MdSplit/plugins
+Transport: session bus only. No network D-Bus. No shell. No arbitrary D-Bus
+forwarding. No WebKit. No runtime pip.
+
+Plugin1 is intentionally narrower than Agent1. It exists so explicitly enabled
+context-menu scripts can read their invocation context and submit one atomic
+result. It never switches a window to preview-only. Standalone callers can use
+OpenEditor (or the existing GApplication Activate/Open methods), then
+BeginInvocation, GetContext, and ApplyResult. No new command-line flags.
+
+Invocations pin document_id, revision, input/output mode, and the target range.
+ApplyResult accepts replace-selection and insert-after-selection outputs,
+requires expected_revision, rejects stale or cross-document calls, and consumes
+the invocation after one successful result. new-instance outputs are opened by
+the script itself and reject ApplyResult. Agent1 read-only mode also rejects
+ApplyResult.
+
+Errors: standard org.freedesktop.DBus.Error.InvalidArgs, UnknownObject and
+Failed, plus io.github.james2doyle.MdSplit.Plugin1.Error.Conflict,
+ReadOnly, and UnknownInvocation.
+-->
+<node name="/io/github/james2doyle/MdSplit/plugins">
+  <interface name="io.github.james2doyle.MdSplit.Plugin1">
+    <property name="Version" type="u" access="read"/>
+    <property name="ReadOnly" type="b" access="read"/>
+
+    <method name="OpenEditor">
+      <annotation name="org.freedesktop.DBus.Description" value="Open or present a window without changing view mode. Empty window_id uses the active window or creates one without session restore. Returns editor keys: window_id, document_id, revision, view_mode, path, created."/>
+      <arg name="window_id" type="s" direction="in"/>
+      <arg name="editor" type="a{sv}" direction="out"/>
+    </method>
+
+    <method name="BeginInvocation">
+      <annotation name="org.freedesktop.DBus.Description" value="Create a standalone invocation for an existing window. input is selection or document; output is replace-selection, insert-after-selection, or new-instance (the script opens the result itself and must not call ApplyResult). Returns invocation keys including invocation_id, target range/text, revision, and document metadata. Selection input with no selection uses an empty range at the cursor."/>
+      <arg name="window_id" type="s" direction="in"/>
+      <arg name="input" type="s" direction="in"/>
+      <arg name="output" type="s" direction="in"/>
+      <arg name="invocation" type="a{sv}" direction="out"/>
+    </method>
+
+    <method name="GetContext">
+      <annotation name="org.freedesktop.DBus.Description" value="Return the pinned invocation snapshot: invocation_id, plugin_id, command_id, window_id, document_id, revision, path, directory, input, output, target_start, target_end, target_text, text, has_selection, selection_start, selection_end, selected_text."/>
+      <arg name="invocation_id" type="s" direction="in"/>
+      <arg name="context" type="a{sv}" direction="out"/>
+    </method>
+
+    <method name="ApplyResult">
+      <annotation name="org.freedesktop.DBus.Description" value="Apply one atomic result to the invocation's pinned range. Only replace-selection and insert-after-selection outputs accept a result; new-instance returns InvalidArgs. expected_revision must equal both the invocation revision and current document revision. replace-selection replaces the target; insert-after-selection inserts at its end. Consumes the invocation on success. Returns result keys: changed, kind, window_id, document_id, revision, before_revision, dirty, invocation_id, plugin_id, command_id, output, applied."/>
+      <arg name="invocation_id" type="s" direction="in"/>
+      <arg name="expected_revision" type="u" direction="in"/>
+      <arg name="replacement" type="s" direction="in"/>
+      <arg name="result" type="a{sv}" direction="out"/>
+    </method>
+  </interface>
+</node>

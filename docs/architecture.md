@@ -13,7 +13,10 @@ small app stylesheet.
 | --- | --- |
 | `src/main.py` | `Adw.Application`, actions, CLI options, icon loading, file activation, session restore, recent files, recovery prompts; `do_dbus_register`/`do_dbus_unregister`; `md_split --dbus-help` |
 | `src/agent_dbus.py` | Native session-D-Bus `io.github.james2doyle.MdSplit.Agent1` (`src/agent_dbus.xml` canonical XML); read-only + mutation methods; revision/ETag; no hidden dialogs; `render_dbus_help`; see [dbus.md](dbus.md) |
-| `src/window.py` | Window layout, `GtkSource.Buffer`, file dialogs, save queue, preview scheduling, scroll sync, search, autosave, file monitoring, spell-check adapter, threaded exports |
+| `src/plugin_dbus.py` | Narrow `io.github.james2doyle.MdSplit.Plugin1` D-Bus surface (`src/plugin_dbus.xml` canonical XML); preserve-view invocation context, one-shot revision-checked results; reuses Agent1 internals |
+| `src/plugins.py` | Headless plugin manifest discovery/validation, per-user plugin directory, GSettings-backed opt-in enablement, app-owned registry |
+| `src/plugin_runner.py` | Bounded asynchronous plugin subprocesses: direct argv, minimal environment, timeout/cancellation, 1 MiB output caps, main-loop completion |
+| `src/window.py` | Window layout, `GtkSource.Buffer`, file dialogs, save queue, preview scheduling, scroll sync, search, autosave, file monitoring, spell-check adapter, plugin menu/actions, threaded exports |
 | `src/document.py` | Headless document model: file, text, saved text, dirty state, ETag, counts |
 | `src/fileio.py` | Headless async UTF-8 load/save, 64 MiB input bound, worker-thread decode, atomic replacement |
 | `src/filechanges.py` | External file-event classification and prompt decisions |
@@ -109,6 +112,34 @@ a unified-diff preview and a Cancel option. Applying a format is one
 `format-on-save` runs the same formatter on the whole document before the save
 queue snapshots the buffer. It is enabled by default and can be disabled in
 Preferences.
+
+## Context-menu plugins
+
+`src/plugins.py` scans `$XDG_DATA_HOME/md-split/plugins` for `plugin.json`
+manifests. Discovery is data-only: it never imports plugin Python or executes a
+command. Plugins are disabled until the user enables their ID in GSettings.
+The app loads the registry from a low-priority idle after the first window is
+presented, then refreshes each window's menu.
+
+`MdSplitWindow` owns one combined `Gio.Menu` for the editor's
+`Gtk.TextView:extra-menu`: the libspelling model is preserved as a section and
+enabled plugin commands are appended as a second section with a per-window
+action group. Selection-only commands are enabled from the buffer's selection
+marks. Rebuilding the menu never runs plugin code.
+
+`src/plugin_runner.py` launches the manifest `argv` directly with
+`Gio.SubprocessLauncher` (no shell), a minimal environment plus declared
+pass-through variables, bounded stdout/stderr, a timeout, and cancellation.
+`src/plugin_dbus.py` registers `Plugin1` at
+`/io/github/james2doyle/MdSplit/plugins`. It reuses Agent1's snapshot/edit
+internals with `auto_preview=False`, so plugin calls do not trigger Agent1's
+preview-only behavior. Each invocation pins `document_id`, revision, input and
+output mode, and target range. For edit outputs, `ApplyResult` consumes the
+invocation and applies one `TextEdit` through the normal undo path; a stale
+revision returns `Conflict`. A `new-instance` output is opened by the script
+itself and rejects `ApplyResult`.
+
+See [plugins.md](plugins.md) for the manifest, D-Bus API, limits, and examples.
 
 ## Find and replace
 

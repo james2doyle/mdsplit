@@ -129,5 +129,15 @@
 			<description>Language code for the dictionary. An empty value uses the provider default.</description>
 			<default>''</default>
 		</key>
+		<key name="plugins-enabled" type="b">
+			<summary>Enable context-menu plugins</summary>
+			<description>Allow explicitly enabled plugins to contribute commands to the editor context menu.</description>
+			<default>true</default>
+		</key>
+		<key name="enabled-plugins" type="as">
+			<summary>Enabled plugin IDs</summary>
+			<description>Plugin IDs the user has explicitly allowed to run. Newly discovered plugins stay disabled.</description>
+			<default>[]</default>
+		</key>
 	</schema>
 </schemalist>

@@ -60,6 +60,9 @@ Command line → Install `md_split` command** (Flatpak). It writes an atomic
 - Session restore, recent files, and a clear-recent action
 - External file-change warnings with reload or keep-editing choices
 - Spell checking with libspelling and a system dictionary when available
+- Opt-in context-menu plugins: manifest-declared scripts can transform the
+  selection or document, including local or LLM-backed commands; plugins are
+  trusted code, disabled until enabled, and use a revision-safe D-Bus API
 - Optional Vim mode: modal editing in the source pane and Vim-style
   scrolling, heading jumps and `/` search in the preview
 - Standalone HTML and styled PDF export, with extension enforcement and
@@ -234,6 +237,26 @@ silent reload/overwrite; `Gio.IOErrorEnum.WRONG_ETAG` maps to `Conflict`.
 runtime pip. Service mode `md_split --gapplication-service`; direct fallback
 `flatpak run --socket=session-bus io.github.james2doyle.MdSplit --gapplication-service`.
 See [docs/security.md](docs/security.md).
+
+## Context-menu plugins
+
+**Preferences → Plugins** opens the per-user plugin folder. Copy a plugin
+directory there, click **Reload**, and enable it. New plugins are disabled by
+default. Enabled commands appear in the source editor's right-click menu.
+
+Plugins are out-of-process scripts with a `plugin.json` manifest. They can read
+the pinned selection/document and submit one revision-checked edit through
+`io.github.james2doyle.MdSplit.Plugin1` on the session bus. The runner uses
+direct argv (no shell), a minimal environment, bounded output, and
+timeout/cancellation. Plugins are trusted native code with the app's OS/sandbox
+permissions; they are not sandboxed extensions. No new Flatpak permission is
+needed, and `flatpak-spawn --host` is not used.
+
+See [docs/plugins.md](docs/plugins.md) and
+[examples/plugins](examples/plugins/README.md). The examples include a local
+formatter, a local summarizer, and an OpenAI-compatible LLM command that opens
+its response in a new MD Split instance. The LLM example has a no-network
+`--dry-run` mode.
 
 ## Export
 

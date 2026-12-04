@@ -290,15 +290,21 @@ def _markdown_label(value: str) -> str:
     return value.replace("\\", "\\\\").replace("[", "\\[").replace("]", "\\]")
 
 
-def insert_link(text: str, start: int, end: int) -> TextEdit:
-    """Insert an empty link, using any selection as its label."""
+def insert_link(
+    text: str, start: int, end: int, destination: str = ""
+) -> TextEdit:
+    """Insert a link, using any selection as its label."""
     start, end = sorted((start, end))
     label = _markdown_label(text[start:end])
-    cursor = start + 1 if start == end else start + len(label) + 3
+    replacement = f"[{label}]({destination})"
+    if start == end:
+        cursor = start + 1
+    else:
+        cursor = start + len(label) + 3 + len(destination)
     return TextEdit(
         start=start,
         end=end,
-        replacement=f"[{label}]()",
+        replacement=replacement,
         selection_start=cursor,
         selection_end=cursor,
     )

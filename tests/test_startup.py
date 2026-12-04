@@ -31,7 +31,14 @@ Gio.Resource.load(os.environ["APP_RESOURCE"])._register()
 
 import src.window
 
-lazy = ("src.renderer", "src.markdown_parser", "src.formatting")
+lazy = (
+    "src.renderer",
+    "src.markdown_parser",
+    "src.formatting",
+    "src.plugins",
+    "src.plugin_runner",
+    "src.plugin_dbus",
+)
 loaded = sorted(name for name in lazy if name in sys.modules)
 print(",".join(loaded))
 """

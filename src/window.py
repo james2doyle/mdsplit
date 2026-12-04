@@ -174,6 +174,11 @@ class MdSplitWindow(Adw.ApplicationWindow):
         self._autosave_timeout = 0
         self._recovery_generation = 0
         self.spell_adapter: Any = None
+        self._plugin_action_group: Gio.SimpleActionGroup | None = None
+        self._plugin_actions: list[tuple[Any, Gio.SimpleAction]] = []
+        self._plugin_menu_model: Gio.Menu | None = None
+        self._plugin_jobs: set[str] = set()
+        self._plugin_toasts: dict[str, Adw.Toast] = {}
         self._preview_text: str | None = None
         self._file_dialog = None
         self._confirm_dialog = None
@@ -800,9 +805,7 @@ class MdSplitWindow(Adw.ApplicationWindow):
         self.spell_adapter = spellcheck.create_adapter(self._buffer)
         if self.spell_adapter is None:
             return
-        self.editor_view.set_extra_menu(
-            self.spell_adapter.get_menu_model()
-        )
+        self._refresh_plugin_menu()
         self.editor_view.insert_action_group("spelling", self.spell_adapter)
         self._apply_spell_settings()
         self._spell_handler = self._settings.connect(
@@ -827,6 +830,126 @@ class MdSplitWindow(Adw.ApplicationWindow):
 
     def _on_spell_settings_changed(self, *_args) -> None:
         self._apply_spell_settings()
+
+    # -- context-menu plugins -------------------------------------------
+
+    def refresh_plugins(self) -> None:
+        """Rebuild the combined spelling/plugin context menu."""
+        self._refresh_plugin_menu()
+
+    def _refresh_plugin_menu(self) -> None:
+        if self._destroyed:
+            return
+        menu = Gio.Menu()
+        if self.spell_adapter is not None:
+            spell_model = self.spell_adapter.get_menu_model()
+            if spell_model is not None:
+                menu.append_section(None, spell_model)
+
+        app = self.get_application()
+        registry = getattr(app, "plugin_registry", None) if app else None
+        commands = registry.commands() if registry is not None else ()
+        group = Gio.SimpleActionGroup()
+        self._plugin_actions = []
+        if commands:
+            section = Gio.Menu()
+            for index, command in enumerate(commands):
+                action_name = f"command-{index}"
+                action = Gio.SimpleAction.new(action_name, None)
+                action.connect(
+                    "activate", self._on_plugin_command_activate, command
+                )
+                group.add_action(action)
+                item = Gio.MenuItem.new(command.title, None)
+                item.set_action_and_target_value(
+                    f"plugins.{action_name}", None
+                )
+                section.append_item(item)
+                self._plugin_actions.append((command, action))
+            menu.append_section(_("Plugins"), section)
+
+        self._plugin_action_group = group
+        self._plugin_menu_model = menu
+        self.editor_view.insert_action_group("plugins", group)
+        self.editor_view.set_extra_menu(
+            menu if menu.get_n_items() else None
+        )
+        self._update_plugin_actions()
+
+    def _update_plugin_actions(self) -> None:
+        if not self._plugin_actions:
+            return
+        has_selection = bool(self._buffer.get_selection_bounds())
+        for command, action in self._plugin_actions:
+            action.set_enabled(command.when != "selection" or has_selection)
+
+    def _on_plugin_command_activate(
+        self, _action, _parameter, command
+    ) -> None:
+        self.run_plugin_command(command)
+
+    def run_plugin_command(self, command) -> None:
+        """Run one manifest command against this window."""
+        if self._destroyed:
+            return
+        app = self.get_application()
+        runner = getattr(app, "plugin_runner", None) if app else None
+        if runner is None:
+            self._show_error(
+                _("Plugins are not ready"),
+                _("Try again after the editor finishes loading."),
+            )
+            return
+        if command.when == "selection" and not self._buffer.get_selection_bounds():
+            self._show_toast(_("Select text first"))
+            return
+        job_id = runner.run(self, command, self._on_plugin_finished)
+        if job_id is None:
+            return
+        self._plugin_jobs.add(job_id)
+        toast = Adw.Toast.new(
+            _("Running {title}…").format(title=command.title)
+        )
+        toast.set_timeout(0)
+        toast.set_button_label(_("Cancel"))
+        toast.set_action_name("win.cancel-plugin")
+        toast.set_action_target_value(GLib.Variant("s", job_id))
+        self._plugin_toasts[job_id] = toast
+        self.toast_overlay.add_toast(toast)
+
+    def _on_cancel_plugin_action(self, _action, parameter) -> None:
+        job_id = parameter.get_string()
+        app = self.get_application()
+        runner = getattr(app, "plugin_runner", None) if app else None
+        if runner is not None:
+            runner.cancel(job_id)
+        toast = self._plugin_toasts.pop(job_id, None)
+        if toast is not None:
+            toast.dismiss()
+
+    def _on_plugin_finished(self, result) -> None:
+        if self._destroyed:
+            return
+        self._plugin_jobs.discard(result.job_id)
+        toast = self._plugin_toasts.pop(result.job_id, None)
+        if toast is not None:
+            toast.dismiss()
+        if result.success:
+            if result.applied:
+                self._show_toast(_("Plugin applied its result"))
+            elif result.output == "new-instance":
+                self._show_toast(
+                    _("Plugin opened its result in a new instance")
+                )
+            else:
+                self._show_toast(
+                    _("Plugin finished without changing the document")
+                )
+            return
+        self._show_error(
+            _("Plugin failed"),
+            result.message or _("The plugin did not complete."),
+        )
 
     def _setup_search(self) -> None:
         self._search_settings = GtkSource.SearchSettings()
@@ -872,6 +995,15 @@ class MdSplitWindow(Adw.ApplicationWindow):
             self._on_autosave_settings_changed,
         )
         self._refresh_recent_menu()
+
+        cancel_plugin = Gio.SimpleAction.new(
+            "cancel-plugin", GLib.VariantType.new("s")
+        )
+        cancel_plugin.connect(
+            "activate", self._on_cancel_plugin_action
+        )
+        self.add_action(cancel_plugin)
+        self._cancel_plugin_action = cancel_plugin
 
         mode = self._initial_view_mode or self._settings.get_string(
             "view-mode"
@@ -1241,6 +1373,7 @@ class MdSplitWindow(Adw.ApplicationWindow):
             return
         self._document.set_text(self.get_text(), changed=True)
         self._update_ui(update_stats=False)
+        self._update_plugin_actions()
         self._schedule_stats()
         self._schedule_search_refresh()
         self._schedule_autosave()
@@ -1258,6 +1391,7 @@ class MdSplitWindow(Adw.ApplicationWindow):
         if self._loading:
             return
         if mark.get_name() in ("insert", "selection-bound"):
+            self._update_plugin_actions()
             self._schedule_stats()
 
     def _on_key_pressed(
@@ -3258,9 +3392,19 @@ class MdSplitWindow(Adw.ApplicationWindow):
             self._spell_language_handler = 0
         if self.spell_adapter is not None:
             self.editor_view.insert_action_group("spelling", None)
-            self.editor_view.set_extra_menu(None)
             self.spell_adapter = None
+        self.editor_view.insert_action_group("plugins", None)
+        self.editor_view.set_extra_menu(None)
+        self._plugin_action_group = None
+        self._plugin_actions = []
+        self._plugin_menu_model = None
+        for toast in self._plugin_toasts.values():
+            toast.dismiss()
+        self._plugin_toasts.clear()
+        self._plugin_jobs.clear()
         app = self.get_application()
+        if app is not None and hasattr(app, "cancel_plugins_for_window"):
+            app.cancel_plugins_for_window(self)
         if app is not None and hasattr(app, "forget_window"):
             app.forget_window(self)
         if self._key_controller is not None:

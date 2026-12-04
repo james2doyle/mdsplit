@@ -160,7 +160,13 @@ settings.set_string('view-mode', 'source')
   src/logging_utils.py (known GTK/libenchant warning filter)
 [D-Bus] src/agent_dbus.py (native session-D-Bus Agent1; src/agent_dbus.xml
   canonical XML; read-only + revision/ETag; `md_split --dbus-help`;
-  docs/dbus.md); registered in src/main.py do_dbus_register; no WebKit
+  docs/dbus.md); src/plugin_dbus.py (narrow Plugin1 context-menu API;
+  src/plugin_dbus.xml canonical XML; preserve-view; invocation-scoped
+  one-shot edits); both registered in src/main.py do_dbus_register; no WebKit
+[Plugins] src/plugins.py (manifest discovery/validation, per-user registry,
+  GSettings opt-in), src/plugin_runner.py (direct-argv async subprocesses,
+  bounded output/timeout/cancellation), examples/plugins/*,
+  docs/plugins.md; no in-process plugins, no shell, no runtime pip
 [CLI] src/cli_install.py (pure `md_split` wrapper install; atomic; Flatpak-only
   Preferences entry; `md_split --dbus-help`/`--gapplication-service` passthrough)
 [Model] src/document.py (text, file, dirty state, counts, reading time),
@@ -188,9 +194,12 @@ settings.set_string('view-mode', 'source')
   test_links.py, test_lists.py, test_export.py, test_logging.py,
   test_filechanges.py, test_session.py, test_recovery.py, test_spellcheck.py,
   test_formatting.py, test_resources.py, test_preview_vim.py,
-  test_startup.py (headless);
+  test_startup.py, test_plugins.py, test_plugin_runner.py (headless);
   test_renderer.py, test_window.py, test_lifecycle.py, test_preferences.py,
-  test_view_modes.py, test_cli.py, test_scroll_sync.py, test_images.py (display)
+  test_plugin_menu.py, test_plugin_preferences.py, test_view_modes.py,
+  test_cli.py, test_scroll_sync.py, test_images.py (display);
+  test_plugin_dbus.py, test_plugin_examples.py, test_plugin_open.py
+  (real session bus via dbus-run-session)
 [Scripts] scripts/test.py (sanitized test runner), dev.py, scripts/init.py
 [CI] .github/workflows/ci.yml, .github/workflows/release.yml,
   .github/workflows/publish.yml
@@ -214,6 +223,25 @@ settings.set_string('view-mode', 'source')
   `_details_ancestors` index maps detached widgets to their expanders so
   `scroll_to_anchor()` can reveal them. Tests that inspect collapsed bodies
   must walk `Gtk.Expander.get_child()` explicitly.
+- `Gtk.TextView:extra-menu` has one model. `MdSplitWindow._refresh_plugin_menu`
+  is the single owner that combines the libspelling model with plugin commands;
+  never call `set_extra_menu()` from a plugin or let spell setup overwrite the
+  combined model. Plugin commands use a per-window `Gio.SimpleActionGroup`
+  inserted as `plugins`.
+- Plugin1 reuses Agent1 internals with `auto_preview=False`. Do not call
+  Agent1 methods directly from plugin code paths that should preserve the
+  editor view. Each invocation pins `document_id`, revision, input/output mode,
+  and target range; `ApplyResult` consumes edit outputs. A stale revision must
+  return `Conflict`, never fall back to `SetText`. `new-instance` outputs are
+  opened by the script itself and reject `ApplyResult`. The LLM example writes
+  responses under the per-user cache directory, falling back to
+  `~/.cache/md-split/llm` when `XDG_CACHE_HOME` is outside home (for example,
+  `/tmp`), because a separately launched Flatpak instance may not share `/tmp`.
+- Plugin discovery only reads `$XDG_DATA_HOME/md-split/plugins`; it never runs
+  plugin code. `PluginRunner` uses `Gio.SubprocessLauncher.spawnv()` with a
+  direct argv (no `sh -c`), a minimal environment plus manifest `env`
+  allowlist, 1 MiB stdout/stderr caps, and timeout/cancellation. Plugin D-Bus
+  needs no new Flatpak permission; do not add `flatpak-spawn --host`.
 - `blocks, _ = ...` shadows gettext's `_()` in that function and raises
   `UnboundLocalError` on `_("...")`. Use `_ignored` or another name.
 - Blueprint object-valued properties end with `;` after the closing brace:

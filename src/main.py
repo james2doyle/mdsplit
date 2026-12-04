@@ -19,6 +19,7 @@ from gi.repository import Adw, Gdk, Gio, GLib, Gtk
 from . import APP_ID, VIEW_MODES, recovery, session
 from .agent_dbus import AgentDBusInterface
 from .logging_utils import install_known_warning_filter
+from .plugin_dbus import PLUGIN_OBJECT_PATH, PluginDBusInterface
 
 # The window and preferences modules (GtkSource, the Markdown parser and the
 # renderer) load on first use. A second launch that only forwards files to
@@ -67,6 +68,11 @@ class MdSplitApplication(Adw.Application):
             )
         self._preferences_dialog = None
         self._agent_dbus: AgentDBusInterface | None = None
+        self._plugin_dbus: PluginDBusInterface | None = None
+        self._plugin_registry = None
+        self._plugin_runner = None
+        self._plugin_load_idle = 0
+        self._plugin_registry_remove = None
         self._cli_view_mode = None
         self._cli_color_scheme = None
         self._session_files: dict[MdSplitWindow, str] = {}
@@ -249,14 +255,22 @@ class MdSplitApplication(Adw.Application):
         ):
             return False
         self._agent_dbus = AgentDBusInterface(self)
-        return self._agent_dbus.register(
+        if not self._agent_dbus.register(
             connection, object_path.rstrip("/") + "/agent"
-        )
+        ):
+            return False
+        self._plugin_dbus = PluginDBusInterface(self, self._agent_dbus)
+        if not self._plugin_dbus.register(connection, PLUGIN_OBJECT_PATH):
+            return False
+        return True
 
     def do_dbus_unregister(
         self, connection: Gio.DBusConnection, object_path: str
     ) -> None:
-        """Remove the custom agent object before GApplication unregisters."""
+        """Remove custom objects before GApplication unregisters."""
+        if self._plugin_dbus is not None:
+            self._plugin_dbus.unregister(connection)
+            self._plugin_dbus = None
         if self._agent_dbus is not None:
             self._agent_dbus.unregister(connection)
             self._agent_dbus = None
@@ -272,6 +286,7 @@ class MdSplitApplication(Adw.Application):
             icon_theme.add_resource_path(ICON_RESOURCE_PATH)
 
     def do_activate(self):
+        self._schedule_plugin_load()
         win = self.props.active_window
         if win is not None:
             win.present()
@@ -431,9 +446,22 @@ class MdSplitApplication(Adw.Application):
     def do_shutdown(self):
         if not self._session_written:
             self._write_session()
+        if self._plugin_load_idle:
+            GLib.source_remove(self._plugin_load_idle)
+            self._plugin_load_idle = 0
+        if self._plugin_runner is not None:
+            self._plugin_runner.shutdown()
+            self._plugin_runner = None
+        if self._plugin_registry_remove is not None:
+            self._plugin_registry_remove()
+            self._plugin_registry_remove = None
+        if self._plugin_registry is not None:
+            self._plugin_registry.close()
+            self._plugin_registry = None
         Adw.Application.do_shutdown(self)
 
     def do_open(self, files, n_files, hint):
+        self._schedule_plugin_load()
         if not files:
             self.do_activate()
             return
@@ -460,6 +488,92 @@ class MdSplitApplication(Adw.Application):
         if win is None:
             win = self._new_window()
         return win
+
+    # -- plugins ---------------------------------------------------------
+
+    @property
+    def plugin_registry(self):
+        return self._plugin_registry
+
+    @property
+    def plugin_runner(self):
+        return self._plugin_runner
+
+    @property
+    def plugin_dbus(self) -> PluginDBusInterface | None:
+        return self._plugin_dbus
+
+    def _schedule_plugin_load(self) -> None:
+        if self._plugin_registry is not None or self._plugin_load_idle:
+            return
+        self._plugin_load_idle = GLib.idle_add(
+            self._load_plugin_runtime, priority=GLib.PRIORITY_LOW
+        )
+
+    def ensure_plugin_runtime(self) -> None:
+        """Load the registry/runner now (Preferences and tests)."""
+        if self._plugin_load_idle:
+            GLib.source_remove(self._plugin_load_idle)
+            self._plugin_load_idle = 0
+        self._load_plugin_runtime()
+
+    def _load_plugin_runtime(self) -> bool:
+        self._plugin_load_idle = 0
+        if self._plugin_registry is not None:
+            return False
+        from .plugin_runner import PluginRunner
+        from .plugins import PluginRegistry
+
+        registry = PluginRegistry(self.settings)
+        registry.reload()
+        self._plugin_registry = registry
+        self._plugin_runner = PluginRunner(self)
+        self._plugin_registry_remove = registry.add_listener(
+            self._on_plugins_changed
+        )
+        for window in self.get_windows():
+            window.refresh_plugins()
+        return False
+
+    def _on_plugins_changed(self) -> None:
+        for window in self.get_windows():
+            window.refresh_plugins()
+
+    def reload_plugins(self) -> None:
+        self.ensure_plugin_runtime()
+        if self._plugin_registry is not None:
+            self._plugin_registry.reload()
+
+    def open_editor_window(self, window_id: str = ""):
+        """Open/present an editor for Plugin1 without session side effects."""
+        window = None
+        created = False
+        if window_id:
+            for candidate in self.get_windows():
+                if getattr(candidate, "agent_window_id", None) == window_id:
+                    window = candidate
+                    break
+            if window is None:
+                return None, False
+        else:
+            window = self.props.active_window
+            if window is None:
+                windows = self.get_windows()
+                window = windows[0] if windows else None
+            if window is None:
+                window = self._new_window()
+                created = True
+        window.present()
+        window.focus_primary_pane()
+        self._schedule_plugin_load()
+        return window, created
+
+    def cancel_plugins_for_window(self, window) -> None:
+        window_id = getattr(window, "agent_window_id", "")
+        if self._plugin_runner is not None:
+            self._plugin_runner.cancel_for_window(window_id)
+        if self._plugin_dbus is not None:
+            self._plugin_dbus.discard_window(window_id)
 
     # -- actions ---------------------------------------------------------
 

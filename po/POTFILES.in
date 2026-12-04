@@ -12,6 +12,9 @@ src/exporting.py
 src/fileio.py
 src/main.py
 src/markdown_view.py
+src/plugin_dbus.py
+src/plugin_runner.py
+src/plugins.py
 src/preferences-dialog.blp
 src/preferences.py
 src/preview_vim.py

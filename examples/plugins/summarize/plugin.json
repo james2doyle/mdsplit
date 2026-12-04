@@ -1,0 +1,17 @@
+{
+  "api": 1,
+  "id": "example.summarize",
+  "name": "Summarize Selection",
+  "version": "1.0",
+  "commands": [
+    {
+      "id": "summarize",
+      "title": "Summarize Selection",
+      "argv": ["python3", "summarize.py"],
+      "input": "selection",
+      "output": "insert-after-selection",
+      "when": "selection",
+      "timeout": 30
+    }
+  ]
+}

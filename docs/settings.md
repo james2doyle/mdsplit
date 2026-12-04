@@ -33,6 +33,8 @@ Settings use the GSettings schema `io.github.james2doyle.MdSplit` with path
 | `vim-mode` | bool | `false` | Vim keybindings in the editor and Vim navigation in the preview |
 | `spell-check` | bool | `true` | Check spelling when a backend and dictionary exist |
 | `spell-language` | string | `""` | Dictionary code; empty uses the provider default |
+| `plugins-enabled` | bool | `true` | Global switch for context-menu plugin commands |
+| `enabled-plugins` | string list | `[]` | Explicitly enabled plugin IDs; new plugins stay disabled |
 
 ## When values are written
 
@@ -58,6 +60,10 @@ Settings use the GSettings schema `io.github.james2doyle.MdSplit` with path
   `backup-retention`, `export-font-size`, `spell-check`, and `spell-language`
   are bound in the preferences dialog. Numeric rows clamp to the schema ranges.
   Spell settings have no effect when no dictionary provider is available.
+- `plugins-enabled` is bound to the Plugins page's global switch.
+  `enabled-plugins` changes when a plugin's switch is toggled. Plugin manifests
+  and provider credentials are not stored in GSettings; only the IDs the user
+  explicitly enabled are kept.
 - `export-font-size` is the base text size for PDF export only. Headings, code,
   tables, captions and footer sizes are derived from it. HTML export uses the
   fixed web type scale in `src/export.css` and follows the viewer's light or

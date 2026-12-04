@@ -1,0 +1,17 @@
+{
+  "api": 1,
+  "id": "example.format-selection",
+  "name": "Format Selection",
+  "version": "1.0",
+  "commands": [
+    {
+      "id": "format",
+      "title": "Format Selection",
+      "argv": ["python3", "format_selection.py"],
+      "input": "selection",
+      "output": "replace-selection",
+      "when": "selection",
+      "timeout": 30
+    }
+  ]
+}

@@ -120,6 +120,9 @@ assert (edit.selection_start, edit.selection_end) == (7, 7)
 edit = insert_link("a [label]", 0, 9)
 assert apply("a [label]", edit) == r"[a \[label\]]()"
 assert edit.selection_start == len(edit.replacement) - 1
+edit = insert_link("hello", 1, 4, "https://example.com")
+assert apply("hello", edit) == "h[ell](https://example.com)o"
+assert edit.selection_start == 1 + len("[ell](https://example.com)") - 1
 
 # Image insertion uses a prepared destination and selection as escaped alt text.
 edit = insert_image("", 0, 0, "assets/a%20b.png")

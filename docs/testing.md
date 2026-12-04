@@ -49,14 +49,22 @@ xvfb-run --auto-servernum python3 scripts/test.py
 | HTML and PDF export | Headless |
 | GTK warning filters | Headless |
 | Markdown markup | Headless |
+| Plugin manifest and registry | Headless |
+| Plugin process runner | Headless |
 | Native Markdown renderer | Display |
 | Window smoke test | Display |
 | Application lifecycle | Display |
 | Preferences dialog | Display |
+| Plugin context menu | Display |
+| Plugin preferences | Display |
 | View modes | Display |
 | CLI options | Display |
 | Scroll sync | Display |
 | Remote image policy | Display |
+| Agent1 D-Bus surface/editing/persistence | `dbus-run-session` + display |
+| Plugin1 D-Bus | `dbus-run-session` + display |
+| Plugin1 OpenEditor | `dbus-run-session` + display |
+| Plugin examples (two-process) | `dbus-run-session` + display |
 
 Display tests call `Gtk.init_check()` and exit with status 77 when no display
 is available, so `python3 scripts/test.py` still passes on a headless machine
@@ -107,7 +115,10 @@ Headless tests cover pure logic and file/resource behavior:
 - standalone HTML and PDF export, extension handling, figures and print rules,
   full-width PDF table grids, repeated table headers, row splitting,
   page-spanning quote bars, and cleanup on failure
-- packaged GResource content, icons, demo, UI files, and the Meson source list
+- packaged GResource content, icons, demo, UI files, plugin D-Bus XML, and the
+  Meson source list
+- plugin manifest validation, duplicate/traversal rejection, explicit
+  enablement, and bounded subprocess success/failure/timeout/cancellation
 - desktop, AppStream, and schema validation
 
 They must not require a display, a session bus, or a running app.
@@ -123,7 +134,9 @@ Display tests construct GTK widgets in-process and inspect:
   format-on-save payloads
 - autosave drafts, recovery prompts, session restore, and recent-file menus
 - external-change prompts and spell-check no-backend fallback
-- preferences bindings and dialog dismissal
+- preferences bindings, plugin enablement/reload rows, and dialog dismissal
+- combined spelling/plugin context menus, selection-aware command enablement,
+  and no plugin execution during menu construction
 - CLI parsing and application action state
 - scroll synchronization, allocation-time restore, and feedback suppression
 - local and remote image cancellation, remote-image policy, and export threading

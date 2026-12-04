@@ -52,6 +52,12 @@ assert "app.paste-image" in window
 
 assert contents("/io/github/james2doyle/MdSplit/style.css")
 
+plugin_dbus = contents(
+    "/io/github/james2doyle/MdSplit/plugin_dbus.xml"
+).decode("utf-8")
+assert "io.github.james2doyle.MdSplit.Plugin1" in plugin_dbus
+assert "ApplyResult" in plugin_dbus
+
 icon = contents(
     "/io/github/james2doyle/MdSplit/icons/scalable/apps/io.github.james2doyle.MdSplit.svg"
 ).decode("utf-8")

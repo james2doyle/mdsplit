@@ -1,0 +1,18 @@
+{
+  "api": 1,
+  "id": "example.llm-openai",
+  "name": "LLM Summarize (OpenAI-compatible)",
+  "version": "1.0",
+  "commands": [
+    {
+      "id": "summarize",
+      "title": "Summarize with LLM",
+      "argv": ["python3", "llm_openai.py"],
+      "input": "selection",
+      "output": "new-instance",
+      "when": "selection",
+      "timeout": 120,
+      "env": ["OPENAI_API_KEY", "OPENAI_BASE_URL", "OPENAI_MODEL"]
+    }
+  ]
+}
