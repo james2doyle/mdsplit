@@ -24,7 +24,7 @@
 
   <screenshots>
     <screenshot type="default">
-      <image type="source" width="1150" height="770">https://raw.githubusercontent.com/james2doyle/mdsplit/v1.9.3/docs/screenshot.png</image>
+      <image type="source" width="1150" height="770">https://raw.githubusercontent.com/james2doyle/mdsplit/v2.0.0/docs/screenshot.png</image>
       <caption>Markdown source and rendered preview side by side</caption>
     </screenshot>
   </screenshots>
@@ -70,6 +70,18 @@
   </branding>
 
   <releases>
+    <release version="2.0.0" date="2026-12-04">
+      <description translate="no">
+        <p>Opt-in context-menu plugins and collapsible details sections.</p>
+        <ul>
+          <li>Plugins are off until explicitly enabled and run out of process with direct argv, bounded output, timeouts, cancellation, and a minimal environment plus a manifest allowlist. The new Plugin1 session D-Bus API pins each invocation to a document revision and applies edits as one undo step without changing the editor view.</li>
+          <li>Plugin commands appear in the source editor context menu alongside spelling suggestions. Preferences shows validation errors and lets you enable, disable, reload, and open the plugin directory; discovery only reads manifests and never executes plugin code.</li>
+          <li>Examples include a local formatter, a local summarizer, and an OpenAI-compatible LLM command. The LLM example opens its response in a new MD Split instance and keeps it in a private per-user cache file; the source document is never modified.</li>
+          <li>Collapsible &lt;details&gt;/&lt;summary&gt; sections are rendered as native GTK expanders and preserved in HTML and PDF export. All other raw HTML stays disabled.</li>
+          <li>Flatpak update: flatpak update --user io.github.james2doyle.MdSplit</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.9.3" date="2026-12-03">
       <description translate="no">
         <p>Agent D-Bus contract polish: preview-only agent windows, answered saves, and documented payload keys.</p>
