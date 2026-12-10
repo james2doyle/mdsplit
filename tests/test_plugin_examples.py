@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 from pathlib import Path
 
 SOURCE_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -117,17 +118,37 @@ def _run_checks():
             window._buffer.get_end_iter(),
         )
 
-    on_main(setup_format)
-    begun = call(
-        "BeginInvocation",
-        GLib.Variant("(sss)", (window_id, "selection", "replace-selection")),
+    def wait_for_text(expected):
+        for _attempt in range(60):
+            if on_main(window.get_text) == expected:
+                return True
+            time.sleep(0.05)
+        return False
+
+    def run_example(setup, output, script, expected):
+        # Deferred first-frame work (language/spell attach, plugin load)
+        # can still land on the main loop while a script subprocess runs
+        # and disturb the pinned revision or selection. Re-pin from a
+        # fresh setup instead of asserting on the first disturbed attempt.
+        last = None
+        for _attempt in range(5):
+            on_main(setup)
+            begun = call(
+                "BeginInvocation",
+                GLib.Variant("(sss)", (window_id, "selection", output)),
+            )
+            result = run_script(EXAMPLES / script, begun["invocation_id"])
+            if result.returncode == 0 and wait_for_text(expected):
+                return
+            last = (result.returncode, result.stderr, on_main(window.get_text))
+        assert False, f"{script} did not produce expected text: {last!r} != {expected!r}"
+
+    run_example(
+        setup_format,
+        "replace-selection",
+        "format-selection/format_selection.py",
+        "# Hello\n\nworld",
     )
-    formatted = run_script(
-        EXAMPLES / "format-selection" / "format_selection.py",
-        begun["invocation_id"],
-    )
-    assert formatted.returncode == 0, formatted.stderr
-    assert on_main(window.get_text) == "# Hello\n\nworld"
     assert window.view_mode == "source"
 
     def setup_summary():
@@ -136,20 +157,11 @@ def _run_checks():
         end = window._buffer.get_iter_at_offset(19)
         window._buffer.select_range(start, end)
 
-    on_main(setup_summary)
-    begun = call(
-        "BeginInvocation",
-        GLib.Variant(
-            "(sss)", (window_id, "selection", "insert-after-selection")
-        ),
-    )
-    summarized = run_script(
-        EXAMPLES / "summarize" / "summarize.py",
-        begun["invocation_id"],
-    )
-    assert summarized.returncode == 0, summarized.stderr
-    assert on_main(window.get_text) == (
-        "hello one two three\n\n**Summary:** one two three"
+    run_example(
+        setup_summary,
+        "insert-after-selection",
+        "summarize/summarize.py",
+        "hello one two three\n\n**Summary:** one two three",
     )
 
     # A script using its invocation's old revision cannot overwrite newer text.

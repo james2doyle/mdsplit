@@ -120,13 +120,16 @@ class Document:
         """Mirror the editor text.
 
         ``changed`` lets a caller that already knows the content changed (the
-        buffer "changed" signal) skip the full-text comparison.
+        buffer "changed" signal) skip the full-text comparison. Identical
+        text never bumps the revision either way: a spurious buffer
+        "changed" emission (for example from deferred highlighting or
+        spell-check work) must not invalidate a revision pinned by an
+        in-flight plugin or agent invocation. A length change proves the
+        content differs, so the full comparison only runs when the lengths
+        match (for example a same-length replacement).
         """
-        if not changed:
-            # A length change proves the content differs, so only compare the
-            # full text when the lengths match (for example a replacement).
-            if len(text) == len(self.text) and text == self.text:
-                return
+        if len(text) == len(self.text) and text == self.text:
+            return
         self.text = text
         self.revision += 1
 
