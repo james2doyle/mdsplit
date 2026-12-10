@@ -96,6 +96,39 @@ def plugin_root() -> Path:
     return Path(GLib.get_user_data_dir()) / PLUGIN_DIRECTORY
 
 
+def user_bin_dir() -> Path | None:
+    """Return the per-user bin directory searched for plugin executables.
+
+    ``$XDG_BIN_HOME`` if set, otherwise ``~/.local/bin``. Inside Flatpak the
+    sandbox ``PATH`` (``/app/bin:/usr/bin``) omits it even though
+    ``--filesystem=home`` makes executables there runnable by absolute path
+    (issue #4), so plugin lookup appends it; see ``plugin_search_path``.
+    """
+    xdg_bin = os.environ.get("XDG_BIN_HOME")
+    if xdg_bin:
+        return Path(xdg_bin).expanduser()
+    home = os.environ.get("HOME")
+    if not home:
+        return None
+    return Path(home) / ".local" / "bin"
+
+
+def plugin_search_path(value: str | None) -> str:
+    """Return ``value`` as a ``PATH`` with the user bin directory appended.
+
+    Appending (never prepending) keeps system/runtime executables first. A
+    missing user bin directory is not added, and one already present in
+    ``value`` is not duplicated.
+    """
+    entries = [entry for entry in (value or "").split(os.pathsep) if entry]
+    candidate = user_bin_dir()
+    if candidate is not None and candidate.is_dir():
+        entry = str(candidate)
+        if entry not in entries:
+            entries.append(entry)
+    return os.pathsep.join(entries)
+
+
 def _is_int(value: Any) -> bool:
     return isinstance(value, int) and not isinstance(value, bool)
 
@@ -128,7 +161,12 @@ def _validate_id(value: Any, field: str) -> str:
 def _validate_executable(argv: tuple[str, ...], plugin_dir: Path) -> None:
     executable = argv[0]
     if "/" not in executable:
-        if shutil.which(executable) is None:
+        # Match the runner's PATH (user bin appended) so a tool that only
+        # exists in ~/.local/bin validates here and can spawn later.
+        search_path = (
+            plugin_search_path(os.environ.get("PATH")) or "/usr/bin:/bin"
+        )
+        if shutil.which(executable, path=search_path) is None:
             raise ValueError(f"executable not found on PATH: {executable}")
         return
 

@@ -26,7 +26,9 @@ The default directory is `$XDG_DATA_HOME/md-split/plugins`. In Flatpak,
 location; use **Open Folder** rather than assuming the host
 `~/.local/share` path. The Flatpak manifest already grants the session bus,
 network, and home access, so plugin D-Bus calls need no new permission. Host
-virtualenvs and host-only executables are not visible inside the sandbox.
+virtualenvs and host-only executables outside the home directory are not
+visible inside the sandbox; executables in `~/.local/bin` are found because
+MD Split appends that directory to the plugin `PATH` (see below).
 
 See [examples/plugins](../examples/plugins/README.md) for copyable examples.
 The `llm-cloudflare` example does the same against the Cloudflare Workers AI
@@ -40,12 +42,17 @@ paid access (Workers Paid or prepaid AI Gateway credits); set
 The `llm-claude-code` example instead runs the local Claude Code CLI in
 print mode (`claude -p`) with the selection on stdin and
 `--output-format json`, extracts the `result` field, and opens it the same
-way. It requires `claude` on `PATH` (or `CLAUDE_BIN`) and an existing Claude
-Code login (or `ANTHROPIC_API_KEY`); `CLAUDE_MODEL` optionally passes
-`--model`. All Claude tools are disabled for the run and
-`--no-session-persistence` keeps the prompt out of Claude Code transcripts.
-The `claude` binary must be visible inside MD Split's sandbox, which a host
-install usually is not under Flatpak.
+way. It locates `claude` via `CLAUDE_BIN`, `PATH`, then the per-user
+install locations `~/.local/bin/claude` and `~/.claude/local/claude`, and
+requires an existing Claude Code login (or `ANTHROPIC_API_KEY`);
+`CLAUDE_MODEL` optionally passes `--model`. All Claude tools are disabled
+for the run and `--no-session-persistence` keeps the prompt out of Claude
+Code transcripts. Under Flatpak the sandbox `PATH` omits `~/.local/bin`,
+but MD Split appends that directory (see [Invocation
+context](#invocation-context)) and the example checks it directly, so a
+native per-user install works; a host install outside the home directory
+is not visible and needs a `CLAUDE_BIN` Flatpak override (see
+[examples/plugins](../examples/plugins/README.md)).
 
 The `llm-openai` example writes its response to a private `.md` file under
 your per-user cache directory and launches `md_split --new-instance` instead of
@@ -135,7 +142,12 @@ MD Split sets these environment variables for the child process:
 
 The process also receives a minimal environment (`PATH`, locale, display/D-Bus
 variables, and runtime library paths) plus names listed in the command's `env`
-array. It does not inherit the whole shell environment.
+array. It does not inherit the whole shell environment. If it exists, the
+per-user bin directory (`$XDG_BIN_HOME`, default `~/.local/bin`) is appended
+to the child's `PATH`: the Flatpak sandbox `PATH` (`/app/bin:/usr/bin`) omits
+it, which would otherwise hide per-user installs that are runnable via
+`--filesystem=home`. Appending keeps runtime and system entries first, and
+`argv[0]` validation uses the same search path.
 
 ## Plugin1 D-Bus API
 
@@ -266,14 +278,18 @@ or is cancelled; this is why the API permits one result per invocation.
 - **Plugin does not appear:** check **Preferences → Plugins** for validation
   errors, confirm the plugin is enabled, and click **Reload**.
 - **Command is disabled:** `when: selection` requires a non-empty selection.
-- **`executable not found`:** `argv[0]` must be on `PATH` or be an executable
-  path inside the plugin directory.
+- **`executable not found`:** `argv[0]` must be on `PATH` (including the
+  appended `~/.local/bin`, see above) or be an executable path inside the
+  plugin directory.
 - **`Conflict`:** the document changed while the script ran. Rerun the command.
 - **`UnknownInvocation`:** the invocation was already consumed, cancelled, or
   its window closed.
-- **Flatpak cannot find a host tool:** plugins run inside the sandbox. Install
-  the tool in the runtime or use a script that only needs the runtime's
-  `python3` and standard library.
+- **Flatpak cannot find a host tool:** plugins run inside the sandbox. Tools
+  installed under the home directory in `~/.local/bin` are found; other host
+  locations (for example `/usr/local/bin`) are not on the sandbox `PATH`. Use
+  a script that only needs the runtime's `python3` and standard library, put
+  the tool under the home directory, or pass its absolute path (for example
+  via a `flatpak override --env=...`).
 - **No LLM request:** confirm the provider variables were set before MD Split
   started; the manifest only passes names listed in `env`.
 - **LLM response did not open:** the example launches `md_split --new-instance`;

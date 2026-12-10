@@ -4,10 +4,13 @@
 The response opens in a new MD Split instance. This plugin does not call the
 Anthropic API directly; it runs your local Claude Code CLI in print mode
 (`claude -p`), feeding the selection on stdin and reading the JSON result
-from stdout. Claude Code must be on PATH (or set CLAUDE_BIN to its path) and
-authenticated — either a stored `claude` login (the default `~/.claude`
-configuration under HOME) or ANTHROPIC_API_KEY in the environment before
-starting MD Split. Optional: CLAUDE_MODEL passes --model to the CLI.
+from stdout. Claude Code is located via CLAUDE_BIN, PATH, then the usual
+per-user install locations (`~/.local/bin/claude` and the legacy
+`~/.claude/local/claude`); MD Split also appends `~/.local/bin` to the
+plugin PATH. It must be authenticated — either a stored `claude` login
+(the default `~/.claude` configuration under HOME) or ANTHROPIC_API_KEY in
+the environment before starting MD Split. Optional: CLAUDE_MODEL passes
+--model to the CLI.
 
 The selected text is sent to Anthropic through Claude Code. The CLI is
 invoked with no tools available (`--tools \"\"`, MCP tools disallowed) and no
@@ -15,8 +18,10 @@ session persistence (`--no-session-persistence`), so a summarization run
 cannot read or edit files and its prompt is not stored in a transcript.
 
 Use --dry-run to inspect the invocation without D-Bus, a Claude login, or
-network. Note that plugins run inside MD Split's sandbox: in a Flatpak the
-host `claude` binary is usually not visible.
+network. Note that plugins run inside MD Split's sandbox: in a Flatpak a
+host `claude` outside the home directory (for example `/usr/local/bin`)
+is not visible; install it under the home directory or point CLAUDE_BIN
+at it with a Flatpak override (see examples/plugins/README.md).
 """
 
 import json
@@ -64,17 +69,46 @@ def call(method, parameters):
     )[0]
 
 
+def _home_claude_candidates():
+    """Usual per-user Claude Code install locations, in search order."""
+    candidates = []
+    xdg_bin = (os.environ.get("XDG_BIN_HOME") or "").strip()
+    if xdg_bin:
+        candidates.append(Path(xdg_bin).expanduser() / "claude")
+    try:
+        home = Path.home()
+    except RuntimeError:
+        return candidates
+    candidates.append(home / ".local" / "bin" / "claude")
+    candidates.append(home / ".claude" / "local" / "claude")
+    return candidates
+
+
 def claude_binary():
     override = (os.environ.get("CLAUDE_BIN") or "").strip()
     if override:
         return override
     binary = shutil.which("claude")
-    if binary is None:
-        raise RuntimeError(
-            "Claude Code CLI ('claude') was not found on PATH; "
-            "install it or set CLAUDE_BIN to its path"
+    if binary is not None:
+        return binary
+    # Fallback for installs the (sandbox) PATH does not search — notably a
+    # Flatpak, whose PATH omits ~/.local/bin even though the binary there
+    # is runnable via --filesystem=home (issue #4). MD Split appends
+    # ~/.local/bin to the plugin PATH, so this also covers direct runs.
+    for candidate in _home_claude_candidates():
+        if candidate.is_file() and os.access(candidate, os.X_OK):
+            return str(candidate)
+    hint = "install it or set CLAUDE_BIN to its path"
+    if os.environ.get("FLATPAK_ID"):
+        hint += (
+            "; in Flatpak, a claude under ~/.local/bin is found "
+            "automatically, otherwise set it with: flatpak override "
+            "--user --env=CLAUDE_BIN=/path/to/claude "
+            "io.github.james2doyle.MdSplit (then restart MD Split)"
         )
-    return binary
+    raise RuntimeError(
+        f"Claude Code CLI ('claude') was not found on PATH; {hint}"
+    )
 
 
 def claude_argv(binary):

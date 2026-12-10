@@ -26,7 +26,7 @@ from gi.repository import Gio, GLib
 
 from . import APP_ID
 from .plugin_dbus import PLUGIN_OBJECT_PATH
-from .plugins import PluginCommand
+from .plugins import PluginCommand, plugin_search_path
 
 log = logging.getLogger(__name__)
 
@@ -203,6 +203,13 @@ class PluginRunner:
             if value is not None:
                 values[name] = value
         values.setdefault("PATH", "/usr/bin:/bin")
+        # Append ~/.local/bin ($XDG_BIN_HOME) when it exists: the Flatpak
+        # sandbox PATH omits it, hiding per-user installs such as claude
+        # even though --filesystem=home makes them runnable (issue #4).
+        # Appending keeps runtime/system entries ahead of it.
+        values["PATH"] = plugin_search_path(
+            values.get("PATH") or "/usr/bin:/bin"
+        )
         values.update(
             {
                 "MD_SPLIT_BUS_NAME": APP_ID,

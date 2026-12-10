@@ -186,4 +186,45 @@ assert wait_until(lambda: bool(results))
 assert not results[0].success
 assert "Could not start" in results[0].message
 
+# PATH gets the user bin directory appended (issue #4): the Flatpak sandbox
+# PATH omits ~/.local/bin, hiding per-user installs runnable via home access.
+fake_home = root / "fake-home"
+user_bin = fake_home / ".local" / "bin"
+user_bin.mkdir(parents=True)
+saved_path_env = {
+    name: os.environ.get(name) for name in ("HOME", "PATH", "XDG_BIN_HOME")
+}
+os.environ["HOME"] = str(fake_home)
+os.environ["PATH"] = "/usr/bin:/bin"
+os.environ.pop("XDG_BIN_HOME", None)
+try:
+    app = FakeApp()
+    runner = PluginRunner(app)
+    results = []
+    command = make_command(
+        root, "import os; print(os.environ['PATH'])\n"
+    )
+    runner.run(window, command, results.append)
+    assert wait_until(lambda: bool(results)), "PATH callback did not arrive"
+    assert results[0].success, results[0].message
+    assert (
+        results[0].stdout.strip() == f"/usr/bin:/bin:{user_bin}"
+    ), results[0].stdout
+
+    # Already present: appended PATH is not duplicated.
+    os.environ["PATH"] = f"/usr/bin:{user_bin}:/bin"
+    results.clear()
+    runner.run(window, command, results.append)
+    assert wait_until(lambda: bool(results)), "PATH callback did not arrive"
+    assert results[0].success, results[0].message
+    assert (
+        results[0].stdout.strip() == f"/usr/bin:{user_bin}:/bin"
+    ), results[0].stdout
+finally:
+    for name, value in saved_path_env.items():
+        if value is None:
+            os.environ.pop(name, None)
+        else:
+            os.environ[name] = value
+
 print("ok: plugin runner")

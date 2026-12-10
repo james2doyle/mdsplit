@@ -14,7 +14,10 @@ not import MD Split's Python modules.
 
 The examples use `python3` from `PATH`. In a Flatpak, that is the runtime's
 Python; host virtualenvs and host-only tools are not visible unless you arrange
-that yourself. MD Split does not run plugins through a shell.
+that yourself. One exception: MD Split appends the per-user bin directory
+(`$XDG_BIN_HOME`, default `~/.local/bin`) to the plugin `PATH` when it exists,
+so per-user installs under the home directory are found inside the sandbox too.
+MD Split does not run plugins through a shell.
 
 ## Examples
 
@@ -69,10 +72,12 @@ Cloudflare request without D-Bus, a token, or network access:
 python3 llm-cloudflare/llm_cloudflare.py --dry-run
 ```
 
-For the Claude Code example, the `claude` CLI must be on `PATH` and
+For the Claude Code example, the `claude` CLI must be installed and
 authenticated (a stored `claude` login works; no variable below is required
-for that). Set these environment variables **before starting MD Split** only
-if you need them:
+for that). The script locates it via `CLAUDE_BIN`, then `PATH` (MD Split
+appends `~/.local/bin` for plugins), then `~/.local/bin/claude` and the
+legacy `~/.claude/local/claude`. Set these environment variables **before
+starting MD Split** only if you need them:
 
 ```sh
 export ANTHROPIC_API_KEY="..."   # optional; API key instead of a stored login
@@ -92,9 +97,17 @@ login, or network access:
 python3 llm-claude-code/llm_claude_code.py --dry-run
 ```
 
-Plugins run inside MD Split's sandbox, so in a Flatpak the host `claude`
-binary is usually not visible; this example is mainly for non-Flatpak
-installs (or a `claude` installed inside the runtime).
+Plugins run inside MD Split's sandbox. In a Flatpak, a `claude` installed
+under the home directory (the native installer uses `~/.local/bin`) is found
+automatically; a host install outside the home directory (for example
+`/usr/local/bin/claude`) is not visible. For the latter, point `CLAUDE_BIN`
+at the host binary with a Flatpak override, then restart MD Split:
+
+```sh
+flatpak override --user \
+  --env=CLAUDE_BIN="/usr/local/bin/claude" \
+  io.github.james2doyle.MdSplit
+```
 
 The LLM examples write the response to a private `.md` file under your per-user
 cache directory and launches `md_split --new-instance`. If `XDG_CACHE_HOME`

@@ -128,6 +128,41 @@ except ValueError as error:
 else:
     raise AssertionError("non-executable command was accepted")
 
+# argv[0] in the user bin directory validates even when the app PATH omits
+# it (Flatpak sandbox PATH), matching the runner's appended PATH (issue #4).
+user_bin_root = Path(
+    tempfile.mkdtemp(prefix="md-split-plugins-userbin-", dir="/tmp/opencode")
+)
+fake_home_env_root = user_bin_root / "home"
+user_bin = fake_home_env_root / ".local" / "bin"
+user_bin.mkdir(parents=True)
+fake_tool = user_bin / "md-split-fake-tool"
+fake_tool.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+fake_tool.chmod(0o755)
+saved_user_bin_env = {
+    name: os.environ.get(name) for name in ("HOME", "PATH", "XDG_BIN_HOME")
+}
+os.environ["HOME"] = str(fake_home_env_root)
+os.environ["PATH"] = "/usr/bin:/bin"
+os.environ.pop("XDG_BIN_HOME", None)
+try:
+    user_bin_plugin_dir = write_plugin(user_bin_root, "user-bin-tool")
+    manifest = json.loads(
+        (user_bin_plugin_dir / "plugin.json").read_text(encoding="utf-8")
+    )
+    manifest["commands"][0]["argv"] = ["md-split-fake-tool", "plugin.py"]
+    (user_bin_plugin_dir / "plugin.json").write_text(
+        json.dumps(manifest), encoding="utf-8"
+    )
+    loaded = load_plugin(user_bin_plugin_dir, root=user_bin_root)
+    assert loaded.commands[0].argv[0] == "md-split-fake-tool"
+finally:
+    for name, value in saved_user_bin_env.items():
+        if value is None:
+            os.environ.pop(name, None)
+        else:
+            os.environ[name] = value
+
 # Duplicate plugin IDs across roots are rejected deterministically.
 other_root = Path(tempfile.mkdtemp(prefix="md-split-plugins-other-", dir="/tmp/opencode"))
 write_plugin(other_root, "example")
@@ -585,6 +620,54 @@ try:
             assert "timed out" in str(error)
         else:
             raise AssertionError("Claude Code timeout was accepted")
+
+    # Fallback: per-user install locations are found when PATH (the Flatpak
+    # sandbox PATH) does not search them and CLAUDE_BIN is unset (issue #4),
+    # and the not-found error carries a Flatpak-aware hint under Flatpak.
+    claude_home = Path(
+        tempfile.mkdtemp(prefix="md-split-claude-home-", dir="/tmp/opencode")
+    )
+    claude_user_bin = claude_home / ".local" / "bin"
+    claude_user_bin.mkdir(parents=True)
+    fake_claude_home_bin = claude_user_bin / "claude"
+    fake_claude_home_bin.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    fake_claude_home_bin.chmod(0o755)
+    empty_bin = claude_home / "empty-bin"
+    empty_bin.mkdir()
+    saved_home_env = {
+        name: os.environ.get(name)
+        for name in ("HOME", "PATH", "XDG_BIN_HOME", "FLATPAK_ID")
+    }
+    os.environ["HOME"] = str(claude_home)
+    os.environ["PATH"] = str(empty_bin)
+    os.environ.pop("XDG_BIN_HOME", None)
+    os.environ.pop("FLATPAK_ID", None)
+    os.environ.pop("CLAUDE_BIN", None)
+    try:
+        assert claude_module.claude_binary() == str(fake_claude_home_bin)
+        # Legacy installer location.
+        fake_claude_home_bin.unlink()
+        legacy_bin = claude_home / ".claude" / "local"
+        legacy_bin.mkdir(parents=True)
+        legacy_claude = legacy_bin / "claude"
+        legacy_claude.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        legacy_claude.chmod(0o755)
+        assert claude_module.claude_binary() == str(legacy_claude)
+        legacy_claude.unlink()
+        os.environ["FLATPAK_ID"] = "io.github.james2doyle.MdSplit"
+        try:
+            claude_module.claude_binary()
+        except RuntimeError as error:
+            assert "flatpak override" in str(error)
+            assert "CLAUDE_BIN" in str(error)
+        else:
+            raise AssertionError("missing Claude CLI was accepted")
+    finally:
+        for name, value in saved_home_env.items():
+            if value is None:
+                os.environ.pop(name, None)
+            else:
+                os.environ[name] = value
 
     os.environ["CLAUDE_BIN"] = "/nonexistent/claude-md-split-test"
     try:
