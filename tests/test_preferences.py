@@ -145,6 +145,19 @@ assert app.settings.get_string("appearance") == "light"
 dialog.switch_remote_images.set_active(True)
 assert app.settings.get_boolean("remote-images") is True
 app.settings.set_boolean("remote-images", False)
+assert not dialog.switch_scroll_wide_tables.get_active()
+assert not dialog.combo_table_column_chars.get_sensitive()
+assert dialog.combo_table_column_chars.get_selected() == 3
+dialog.switch_scroll_wide_tables.set_active(True)
+assert app.settings.get_boolean("scroll-wide-tables") is True
+assert dialog.combo_table_column_chars.get_sensitive()
+dialog.combo_table_column_chars.set_selected(1)
+assert app.settings.get_int("wide-table-column-chars") == 32
+app.settings.set_int("wide-table-column-chars", 45)
+assert dialog.combo_table_column_chars.get_selected() == 3
+app.settings.set_boolean("scroll-wide-tables", False)
+assert not dialog.switch_scroll_wide_tables.get_active()
+assert not dialog.combo_table_column_chars.get_sensitive()
 
 # The gesture controller keeps the dialog open inside the content and closes
 # it when the background is clicked.

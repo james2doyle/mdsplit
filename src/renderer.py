@@ -111,6 +111,8 @@ class MarkdownRenderer:
         self._on_internal_link = None
         self._on_external_link = None
         self._allow_remote_images = False
+        self._scroll_wide_tables = False
+        self._table_column_max_chars = 45
         self._render_cancellable: Gio.Cancellable | None = None
         self._remote_images: dict[str, Gdk.Texture] = {}
         self._remote_pending: dict[
@@ -141,6 +143,8 @@ class MarkdownRenderer:
         base_dir: Path | None = None,
         base_file: Gio.File | None = None,
         allow_remote_images: bool = False,
+        scroll_wide_tables: bool = False,
+        table_column_max_chars: int = 45,
         cancellable: Gio.Cancellable | None = None,
         on_internal_link=None,
         on_external_link=None,
@@ -153,6 +157,8 @@ class MarkdownRenderer:
         self._on_internal_link = on_internal_link
         self._on_external_link = on_external_link
         self._allow_remote_images = allow_remote_images
+        self._scroll_wide_tables = scroll_wide_tables
+        self._table_column_max_chars = table_column_max_chars
         self._render_cancellable = cancellable
         self._remote_pending.clear()
         self._local_pending.clear()
@@ -560,6 +566,26 @@ class MarkdownRenderer:
             i += 1
 
         max_columns = max((len(row) for row in rows), default=0)
+
+        # In scroll mode, cap only columns whose longest hard line
+        # exceeds the configured width; shorter columns stay nowrap.
+        column_caps: list[int] = []
+        if self._scroll_wide_tables and self._table_column_max_chars > 0:
+            for column in range(max_columns):
+                widest = max(
+                    (
+                        self._widest_segment_chars(row[column][0])
+                        for row in rows
+                        if column < len(row)
+                    ),
+                    default=0,
+                )
+                column_caps.append(
+                    self._table_column_max_chars
+                    if widest > self._table_column_max_chars
+                    else 0
+                )
+
         grid = Gtk.Grid()
         grid.set_column_homogeneous(True)
         grid.set_column_spacing(0)
@@ -575,6 +601,17 @@ class MarkdownRenderer:
                     else ""
                 )
                 label = self._make_label(markup)
+                if self._scroll_wide_tables:
+                    cap = (
+                        column_caps[column_index]
+                        if column_index < len(column_caps)
+                        else 0
+                    )
+                    if cap:
+                        label.set_wrap(True)
+                        label.set_max_width_chars(cap)
+                    else:
+                        label.set_wrap(False)
                 label.set_hexpand(True)
                 label.set_halign(Gtk.Align.FILL)
                 label.set_xalign(align)
@@ -587,7 +624,51 @@ class MarkdownRenderer:
                     label.add_css_class("md-table-last-row")
                 grid.attach(label, column_index, row_index, 1, 1)
 
+        if self._scroll_wide_tables:
+            # Keep columns sized to their own content instead of
+            # stretching homogeneous columns to the widest cell. The
+            # grid still expands/fills, so small tables fill the
+            # preview width while larger ones allocate their natural
+            # width and scroll inside the viewport.
+            grid.set_column_homogeneous(False)
+            scroller = Gtk.ScrolledWindow()
+            scroller.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.NEVER)
+            scroller.set_propagate_natural_height(True)
+            scroller.set_propagate_natural_width(False)
+            scroller.set_has_frame(False)
+            scroller.set_hexpand(True)
+            scroller.add_css_class("md-table-scroller")
+            scroller.set_child(grid)
+            return scroller, close + 1
+
         return grid, close + 1
+
+    def _widest_segment_chars(self, token: Token | None) -> int:
+        """Length of the longest hard line segment in an inline token."""
+        if token is None or not token.children:
+            return 0
+        widest = 0
+        current = 0
+
+        def add_text(text: str) -> None:
+            nonlocal current, widest
+            for index, part in enumerate(text.split("\n")):
+                if index:
+                    widest = max(widest, current)
+                    current = 0
+                current += len(part)
+
+        for child in token.children:
+            if child.type == "hardbreak":
+                add_text("\n")
+            elif child.type == "softbreak":
+                current += 1
+            elif child.type == "footnote_ref":
+                label = (child.meta or {}).get("label", "")
+                current += len(str(label)) + 2
+            elif child.content:
+                add_text(child.content)
+        return max(widest, current)
 
     def _render_footnotes(self, tokens: list[Token], start: int) -> tuple[Gtk.Widget, int]:
         close = self._find_close(

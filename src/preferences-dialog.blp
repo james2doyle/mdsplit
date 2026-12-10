@@ -130,6 +130,16 @@ template $MdSplitPreferencesDialog: Adw.PreferencesDialog {
         title: _("Load remote images");
         subtitle: _("Fetch HTTP and HTTPS images referenced by the document");
       }
+
+      Adw.SwitchRow switch_scroll_wide_tables {
+        title: _("Scroll wide tables");
+        subtitle: _("Let wide tables scroll sideways in the preview instead of forcing the window wider");
+      }
+
+      Adw.ComboRow combo_table_column_chars {
+        title: _("Column wrap width");
+        subtitle: _("Long columns wrap at this width; shorter columns stay on one line");
+      }
     }
   }
 

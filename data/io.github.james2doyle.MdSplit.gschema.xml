@@ -48,6 +48,17 @@
 			<description>Keep the editor and preview panes at the same relative scroll position.</description>
 			<default>true</default>
 		</key>
+		<key name="scroll-wide-tables" type="b">
+			<summary>Scroll wide tables horizontally in the preview</summary>
+			<description>Render wide tables at their natural width inside a per-table horizontal scroller so the window can shrink below table width. Disabled keeps the legacy fit-and-wrap behaviour.</description>
+			<default>false</default>
+		</key>
+		<key name="wide-table-column-chars" type="i">
+			<summary>Maximum width in characters for wrapped columns in scrolled tables</summary>
+			<description>Columns in horizontally scrolling tables whose longest line exceeds this many characters wrap at this width. Shorter columns stay on one line. Zero disables wrapping caps.</description>
+			<range min="0" max="200"/>
+			<default>45</default>
+		</key>
 		<key name="autocomplete-links" type="b">
 			<summary>Complete empty Markdown links</summary>
 			<description>Turn a typed [] into []() and place the cursor inside the parentheses.</description>

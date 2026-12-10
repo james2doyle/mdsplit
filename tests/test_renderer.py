@@ -313,6 +313,211 @@ with tempfile.TemporaryDirectory() as tmp:
     )
     assert 'background="' in prose_markup, prose_markup
 
+    # Wide tables can scroll horizontally instead of forcing the width.
+    def table_scrollers(widget_root):
+        return [
+            widget
+            for widget in walk_with_expanders(widget_root)
+            if isinstance(widget, Gtk.ScrolledWindow)
+            and "md-table-scroller" in widget.get_css_classes()
+        ]
+
+    wide_cols = [
+        "AlphaAlphaAlpha",
+        "BetaBetaBetaBeta",
+        "GammaGammaGamma",
+        "DeltaDeltaDelta",
+        "EpsilonEpsilon",
+        "ZetaZetaZetaZeta",
+        "EtaEtaEtaEtaEta",
+        "ThetaThetaTheta",
+    ]
+    wide_table = (
+        "| " + " | ".join(wide_cols) + " |\n"
+        + "|" + " --- |" * len(wide_cols) + "\n"
+        + "| " + " | ".join(col.lower() for col in wide_cols) + " |"
+    )
+    scrolled_table = MarkdownRenderer().render(
+        wide_table, scroll_wide_tables=True
+    )
+    scrollers = table_scrollers(scrolled_table)
+    assert len(scrollers) == 1, scrollers
+    assert scrollers[0].get_policy() == (
+        Gtk.PolicyType.AUTOMATIC,
+        Gtk.PolicyType.NEVER,
+    ), scrollers[0].get_policy()
+    assert scrollers[0].get_propagate_natural_height()
+    assert not scrollers[0].get_propagate_natural_width()
+    scrolled_grid = next(
+        widget
+        for widget in walk_with_expanders(scrolled_table)
+        if isinstance(widget, Gtk.Grid)
+    )
+    assert not scrolled_grid.get_column_homogeneous()
+    assert scrolled_grid.get_halign() == Gtk.Align.FILL
+    assert scrolled_grid.get_hexpand()
+    scrolled_cells = [
+        label
+        for label in labels(scrolled_table)
+        if "md-table-cell" in label.get_css_classes()
+    ]
+    assert scrolled_cells, "scrolled table cells missing"
+    assert all(not cell.get_wrap() for cell in scrolled_cells)
+
+    legacy_table = MarkdownRenderer().render(wide_table)
+    assert not table_scrollers(legacy_table)
+    legacy_cells = [
+        label
+        for label in labels(legacy_table)
+        if "md-table-cell" in label.get_css_classes()
+    ]
+    assert legacy_cells, "legacy table cells missing"
+    assert all(cell.get_wrap() for cell in legacy_cells)
+
+    # Long columns wrap at the configured cap; short columns stay nowrap.
+    def table_cells(widget_root):
+        return [
+            label
+            for label in labels(widget_root)
+            if "md-table-cell" in label.get_css_classes()
+        ]
+
+    mixed_table = (
+        "| ID | Note |\n| --- | --- |\n| a | "
+        + "word " * 30
+        + "|\n| bb | short |"
+    )
+    mixed_cells = table_cells(
+        MarkdownRenderer().render(mixed_table, scroll_wide_tables=True)
+    )
+    assert not mixed_cells[0].get_wrap()
+    assert not mixed_cells[2].get_wrap()
+    assert all(
+        cell.get_wrap() and cell.get_max_width_chars() == 45
+        for cell in (mixed_cells[1], mixed_cells[3], mixed_cells[5])
+    )
+    uncapped_cells = table_cells(
+        MarkdownRenderer().render(
+            mixed_table,
+            scroll_wide_tables=True,
+            table_column_max_chars=0,
+        )
+    )
+    assert all(not cell.get_wrap() for cell in uncapped_cells)
+    narrow_cells = table_cells(
+        MarkdownRenderer().render(
+            mixed_table,
+            scroll_wide_tables=True,
+            table_column_max_chars=10,
+        )
+    )
+    assert all(
+        cell.get_max_width_chars() == 10
+        for cell in (narrow_cells[1], narrow_cells[3], narrow_cells[5])
+    )
+
+    # Nested tables scroll too, including inside collapsed details.
+    quoted_table = "\n".join("> " + line for line in wide_table.splitlines())
+    quoted = MarkdownRenderer().render(
+        quoted_table, scroll_wide_tables=True
+    )
+    assert len(table_scrollers(quoted)) == 1, "blockquote table not scrolled"
+    details_table = (
+        "<details>\n<summary>More</summary>\n\n"
+        + wide_table
+        + "\n\n</details>\n"
+    )
+    collapsed = MarkdownRenderer().render(
+        details_table, scroll_wide_tables=True
+    )
+    assert len(table_scrollers(collapsed)) == 1, "details table not scrolled"
+
+    # A scrolled wide table no longer forces the preview minimum width,
+    # and its horizontal adjustment extends beyond the allocated page.
+    host = Gtk.Window()
+    host.set_default_size(480, 360)
+    wide_view = MarkdownView()
+    wide_view.set_scroll_wide_tables(True)
+    wide_view.set_markdown(wide_table)
+    host.set_child(wide_view)
+    host.present()
+    while GLib.MainContext.default().iteration(False):
+        pass
+    wide_content = wide_view.content_widget()
+    assert wide_content is not None
+    wide_grid = next(
+        widget for widget in walk(wide_content) if isinstance(widget, Gtk.Grid)
+    )
+    grid_natural = wide_grid.measure(Gtk.Orientation.HORIZONTAL, -1).natural
+    view_minimum = wide_view.measure(Gtk.Orientation.HORIZONTAL, -1).minimum
+    assert view_minimum < grid_natural, (view_minimum, grid_natural)
+    wide_scroller = table_scrollers(wide_content)[0]
+    hadjustment = wide_scroller.get_hadjustment()
+    wait_for(
+        lambda: hadjustment.get_upper() > hadjustment.get_page_size(),
+    )
+    host.destroy()
+    wide_view.shutdown()
+
+    # Scrolled columns size to their own content: a short column beside
+    # a long capped cell stays narrow, and a short table fills the
+    # viewport width instead of scrolling.
+    def allocated_table(markdown):
+        sizing_host = Gtk.Window()
+        sizing_host.set_default_size(480, 360)
+        sizing_view = MarkdownView()
+        sizing_view.set_scroll_wide_tables(True)
+        sizing_view.set_markdown(markdown)
+        sizing_host.set_child(sizing_view)
+        sizing_host.present()
+        while GLib.MainContext.default().iteration(False):
+            pass
+        content = sizing_view.content_widget()
+        assert content is not None
+        grid = next(
+            widget
+            for widget in walk(content)
+            if isinstance(widget, Gtk.Grid)
+        )
+        wait_for(lambda: grid.compute_bounds(content)[1].get_width() > 0)
+        return sizing_host, sizing_view, grid
+
+    def cell_widths(grid, content):
+        widths = []
+        for label in labels(content):
+            if "md-table-cell" not in label.get_css_classes():
+                continue
+            success, rect = label.compute_bounds(grid)
+            assert success, label.get_text()
+            widths.append(rect.get_width())
+        return widths
+
+    unequal_table = (
+        "| ID | Note |\n| --- | --- |\n| a | "
+        + "word " * 30
+        + "|\n| bb | short |"
+    )
+    sizing_host, sizing_view, sizing_grid = allocated_table(unequal_table)
+    widths = cell_widths(sizing_grid, sizing_view.content_widget())
+    assert widths[0] < widths[1] / 3, widths
+    sizing_host.destroy()
+    sizing_view.shutdown()
+
+    sizing_host, sizing_view, sizing_grid = allocated_table(
+        "| Only |\n| --- |\n| x |"
+    )
+    page_size = table_scrollers(sizing_view.content_widget())[
+        0
+    ].get_hadjustment().get_page_size()
+    success, rect = sizing_grid.compute_bounds(sizing_view.content_widget())
+    assert success
+    assert abs(rect.get_width() - page_size) < 1, (
+        rect.get_width(),
+        page_size,
+    )
+    sizing_host.destroy()
+    sizing_view.shutdown()
+
     # A link whose only content is an image renders the image, clickable.
     opened = []
     linked_renderer = MarkdownRenderer()

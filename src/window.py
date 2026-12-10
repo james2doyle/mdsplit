@@ -978,6 +978,20 @@ class MdSplitWindow(Adw.ApplicationWindow):
         self._preview.set_remote_images(
             self._settings.get_boolean("remote-images")
         )
+        self._preview.set_scroll_wide_tables(
+            self._settings.get_boolean("scroll-wide-tables")
+        )
+        self._preview.set_table_column_max_chars(
+            self._settings.get_int("wide-table-column-chars")
+        )
+        self._table_columns_handler = self._settings.connect(
+            "changed::wide-table-column-chars",
+            self._on_table_column_chars_changed,
+        )
+        self._scroll_tables_handler = self._settings.connect(
+            "changed::scroll-wide-tables",
+            self._on_scroll_wide_tables_changed,
+        )
         self._settings_handler = self._settings.connect(
             "changed::remote-images", self._on_remote_images_changed
         )
@@ -2182,6 +2196,16 @@ class MdSplitWindow(Adw.ApplicationWindow):
         if self.preview_container.get_visible():
             self.flush_preview()
 
+    def _on_scroll_wide_tables_changed(self, settings, _key) -> None:
+        self._preview.set_scroll_wide_tables(
+            settings.get_boolean("scroll-wide-tables")
+        )
+
+    def _on_table_column_chars_changed(self, settings, _key) -> None:
+        self._preview.set_table_column_max_chars(
+            settings.get_int("wide-table-column-chars")
+        )
+
     def _on_sync_scroll_changed(self, _settings, _key) -> None:
         self._on_editor_scrolled()
 
@@ -3369,6 +3393,12 @@ class MdSplitWindow(Adw.ApplicationWindow):
         if getattr(self, "_sync_scroll_handler", 0):
             self._settings.disconnect(self._sync_scroll_handler)
             self._sync_scroll_handler = 0
+        if getattr(self, "_scroll_tables_handler", 0):
+            self._settings.disconnect(self._scroll_tables_handler)
+            self._scroll_tables_handler = 0
+        if getattr(self, "_table_columns_handler", 0):
+            self._settings.disconnect(self._table_columns_handler)
+            self._table_columns_handler = 0
         if getattr(self, "_recent_handler", 0):
             self._settings.disconnect(self._recent_handler)
             self._recent_handler = 0

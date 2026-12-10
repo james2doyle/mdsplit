@@ -51,6 +51,8 @@ class MarkdownView(Gtk.ScrolledWindow):
         self._renderer: MarkdownRenderer | None = None
         self._dark = False
         self._remote_images = False
+        self._scroll_wide_tables = False
+        self._table_column_max_chars = 45
         self._paused = False
         self._text = ""
         self._base_dir: Path | None = None
@@ -134,6 +136,8 @@ class MarkdownView(Gtk.ScrolledWindow):
             base_dir=base_dir,
             base_file=base_file,
             allow_remote_images=self._remote_images,
+            scroll_wide_tables=self._scroll_wide_tables,
+            table_column_max_chars=self._table_column_max_chars,
             cancellable=cancellable,
             on_internal_link=self.scroll_to_anchor,
             on_external_link=self._open_external,
@@ -166,6 +170,20 @@ class MarkdownView(Gtk.ScrolledWindow):
         if enabled == self._remote_images:
             return
         self._remote_images = enabled
+        if self._text.strip() and not self._paused:
+            self.set_markdown(self._text, self._base_dir, self._base_file)
+
+    def set_scroll_wide_tables(self, enabled: bool) -> None:
+        if enabled == self._scroll_wide_tables:
+            return
+        self._scroll_wide_tables = enabled
+        if self._text.strip() and not self._paused:
+            self.set_markdown(self._text, self._base_dir, self._base_file)
+
+    def set_table_column_max_chars(self, chars: int) -> None:
+        if chars == self._table_column_max_chars:
+            return
+        self._table_column_max_chars = chars
         if self._text.strip() and not self._paused:
             self.set_markdown(self._text, self._base_dir, self._base_file)
 

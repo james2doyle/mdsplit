@@ -17,6 +17,8 @@ Settings use the GSettings schema `io.github.james2doyle.MdSplit` with path
 | `appearance` | string | `system` | `system`, `light`, or `dark` |
 | `load-demo-on-startup` | bool | `true` | Load bundled demo when opened without a file |
 | `sync-scroll` | bool | `true` | Keep editor and preview scroll positions aligned |
+| `scroll-wide-tables` | bool | `false` | Scroll wide tables horizontally in the preview instead of forcing the window wider |
+| `wide-table-column-chars` | int | `45` | Wrap columns in scrolled tables at this many characters; shorter columns stay on one line, `0` disables caps |
 | `autocomplete-links` | bool | `true` | Expand a typed `[]` to `[]()` |
 | `auto-pairing` | bool | `true` | Pair, skip, and delete matching editor delimiters |
 | `format-on-save` | bool | `true` | Normalize Markdown source before writing a file |
@@ -40,9 +42,11 @@ Settings use the GSettings schema `io.github.james2doyle.MdSplit` with path
 
 - `view-mode` is written when the user picks a mode or cycles with F9.
 - `remote-images` is written by the menu action and preferences switch.
-- `sync-scroll`, `autocomplete-links`, `auto-pairing`, `format-on-save`,
+- `sync-scroll`, `scroll-wide-tables`, `wide-table-column-chars`,
+  `autocomplete-links`, `auto-pairing`, `format-on-save`,
   `load-demo-on-startup`, and `appearance` are bound in the preferences
-  dialog.
+  dialog. `scroll-wide-tables` and `wide-table-column-chars` are
+  preview-only; HTML and PDF export are unchanged.
 - `format-on-save` applies the same formatter as the manual Format Document
   command before a save writes its snapshot. It formats the whole document,
   never only a selection, and runs as one undoable edit.

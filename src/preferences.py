@@ -5,7 +5,7 @@
 from __future__ import annotations
 
 import os
-from gettext import gettext as _
+from gettext import gettext as _, ngettext
 from pathlib import Path
 
 import gi
@@ -31,6 +31,7 @@ from .cli_install import (
 from .window import _flatpak_sandbox
 
 _APPEARANCES = ("system", "light", "dark")
+_TABLE_COLUMN_PRESETS = (24, 32, 40, 45, 56, 72, 0)
 
 
 @Gtk.Template(resource_path="/io/github/james2doyle/MdSplit/preferences-dialog.ui")
@@ -52,6 +53,12 @@ class MdSplitPreferencesDialog(Adw.PreferencesDialog):
     switch_auto_pairing = Gtk.Template.Child("switch_auto_pairing")
     switch_format_on_save = Gtk.Template.Child("switch_format_on_save")
     switch_remote_images = Gtk.Template.Child("switch_remote_images")
+    switch_scroll_wide_tables = Gtk.Template.Child(
+        "switch_scroll_wide_tables"
+    )
+    combo_table_column_chars = Gtk.Template.Child(
+        "combo_table_column_chars"
+    )
     switch_vim_mode = Gtk.Template.Child("switch_vim_mode")
     switch_plugins_enabled = Gtk.Template.Child("switch_plugins_enabled")
     plugins_group = Gtk.Template.Child("plugins_group")
@@ -68,6 +75,8 @@ class MdSplitPreferencesDialog(Adw.PreferencesDialog):
         self._settings = Gio.Settings(schema_id=APP_ID)
         self._appearance_handler = 0
         self._updating_appearance = False
+        self._table_chars_handler = 0
+        self._updating_table_chars = False
         self._bindings: list[tuple[Gtk.Widget, str]] = []
 
         self.appearance_row.set_model(
@@ -79,6 +88,26 @@ class MdSplitPreferencesDialog(Adw.PreferencesDialog):
         )
         self.appearance_row.connect(
             "notify::selected", self._on_appearance_selected
+        )
+        self.combo_table_column_chars.set_model(
+            Gtk.StringList.new(
+                [
+                    _("No cap")
+                    if value == 0
+                    else ngettext(
+                        "{n} character", "{n} characters", value
+                    ).format(n=value)
+                    for value in _TABLE_COLUMN_PRESETS
+                ]
+            )
+        )
+        self._sync_table_column_chars()
+        self.combo_table_column_chars.connect(
+            "notify::selected", self._on_table_column_chars_selected
+        )
+        self._table_chars_handler = self._settings.connect(
+            "changed::wide-table-column-chars",
+            self._on_table_column_chars_changed,
         )
         # Flatpak needs a friendly host `md_split`; native installs already ship it.
         self.install_cli_group.set_visible(_flatpak_sandbox())
@@ -109,6 +138,7 @@ class MdSplitPreferencesDialog(Adw.PreferencesDialog):
             ("auto-pairing", self.switch_auto_pairing),
             ("format-on-save", self.switch_format_on_save),
             ("remote-images", self.switch_remote_images),
+            ("scroll-wide-tables", self.switch_scroll_wide_tables),
             ("vim-mode", self.switch_vim_mode),
             ("plugins-enabled", self.switch_plugins_enabled),
         ):
@@ -117,6 +147,11 @@ class MdSplitPreferencesDialog(Adw.PreferencesDialog):
                 key, row, "active", Gio.SettingsBindFlags.DEFAULT
             )
             self._bindings.append((row, "active"))
+
+        self.switch_scroll_wide_tables.connect(
+            "notify::active", self._on_scroll_wide_tables_active
+        )
+        self._sync_table_column_sensitivity()
 
         self._plugin_rows: list[Adw.ActionRow] = []
         self._plugin_registry_remove = None
@@ -273,6 +308,51 @@ class MdSplitPreferencesDialog(Adw.PreferencesDialog):
         index = self.appearance_row.get_selected()
         if 0 <= index < len(_APPEARANCES):
             self._settings.set_string("appearance", _APPEARANCES[index])
+
+    def _table_column_chars_index(self) -> int:
+        value = self._settings.get_int("wide-table-column-chars")
+        if value in _TABLE_COLUMN_PRESETS:
+            return _TABLE_COLUMN_PRESETS.index(value)
+        if value <= 0:
+            return len(_TABLE_COLUMN_PRESETS) - 1
+        return min(
+            (
+                index
+                for index, preset in enumerate(_TABLE_COLUMN_PRESETS)
+                if preset > 0
+            ),
+            key=lambda index: abs(_TABLE_COLUMN_PRESETS[index] - value),
+        )
+
+    def _sync_table_column_chars(self) -> None:
+        index = self._table_column_chars_index()
+        if self.combo_table_column_chars.get_selected() == index:
+            return
+        self._updating_table_chars = True
+        try:
+            self.combo_table_column_chars.set_selected(index)
+        finally:
+            self._updating_table_chars = False
+
+    def _on_table_column_chars_selected(self, _row, _parameter) -> None:
+        if self._updating_table_chars:
+            return
+        index = self.combo_table_column_chars.get_selected()
+        if 0 <= index < len(_TABLE_COLUMN_PRESETS):
+            self._settings.set_int(
+                "wide-table-column-chars", _TABLE_COLUMN_PRESETS[index]
+            )
+
+    def _on_table_column_chars_changed(self, *_args) -> None:
+        self._sync_table_column_chars()
+
+    def _on_scroll_wide_tables_active(self, *_args) -> None:
+        self._sync_table_column_sensitivity()
+
+    def _sync_table_column_sensitivity(self) -> None:
+        self.combo_table_column_chars.set_sensitive(
+            self.switch_scroll_wide_tables.get_active()
+        )
 
     def _on_install_cli_clicked(self, _button) -> None:
         """Install `~/.local/bin/md_split` wrapper; never overwrite foreign."""
@@ -513,6 +593,9 @@ class MdSplitPreferencesDialog(Adw.PreferencesDialog):
         if self._appearance_handler:
             self._settings.disconnect(self._appearance_handler)
             self._appearance_handler = 0
+        if self._table_chars_handler:
+            self._settings.disconnect(self._table_chars_handler)
+            self._table_chars_handler = 0
         for handler in self._window_handlers:
             self._settings.disconnect(handler)
         self._window_handlers.clear()
