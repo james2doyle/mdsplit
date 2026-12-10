@@ -24,7 +24,7 @@
 
   <screenshots>
     <screenshot type="default">
-      <image type="source" width="1150" height="770">https://raw.githubusercontent.com/james2doyle/mdsplit/v2.1.0/docs/screenshot.png</image>
+      <image type="source" width="1150" height="770">https://raw.githubusercontent.com/james2doyle/mdsplit/v2.2.0/docs/screenshot.png</image>
       <caption>Markdown source and rendered preview side by side</caption>
     </screenshot>
   </screenshots>
@@ -70,6 +70,16 @@
   </branding>
 
   <releases>
+    <release version="2.2.0" date="2026-12-10">
+      <description translate="no">
+        <p>Plugin PATH fix for per-user installs under Flatpak (issue #4).</p>
+        <ul>
+          <li>Plugins now search the per-user bin directory (&quot;$XDG_BIN_HOME&quot;, default &quot;~/.local/bin&quot;) appended to their <code>PATH</code>, and manifest <code>argv[0]</code> validation uses the same search path. The Flatpak sandbox <code>PATH</code> omits that directory, which hid per-user installs that are runnable via home access; runtime and system entries keep precedence.</li>
+          <li>The <code>llm-claude-code</code> example finds <code>claude</code> in <code>~/.local/bin/claude</code> or the legacy <code>~/.claude/local/claude</code> without a manual <code>CLAUDE_BIN</code> Flatpak override, and its not-found error under Flatpak documents the override for installs outside the home directory.</li>
+          <li>Flatpak update: flatpak update --user io.github.james2doyle.MdSplit</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.1.0" date="2026-12-10">
       <description translate="no">
         <p>Scrollable wide tables and additional example plugins.</p>
