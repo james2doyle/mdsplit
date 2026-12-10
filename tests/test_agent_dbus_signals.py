@@ -23,7 +23,7 @@ gi.require_version("Adw", "1")
 gi.require_version("Gio", "2.0")
 gi.require_version("GLib", "2.0")
 gi.require_version("GtkSource", "5")
-from gi.repository import Adw, Gdk, Gio, GLib, Gtk, GtkSource
+from gi.repository import Adw, Gdk, Gio, GLib, Gtk
 
 if not Gtk.init_check() or Gdk.Display.get_default() is None:
     print("SKIP: no display available")
@@ -37,7 +37,6 @@ os.environ.setdefault(
     os.path.join(tempfile.gettempdir(), f"md-split-agent-sig-{os.getpid()}"),
 )
 
-from src import APP_ID
 from src.agent_dbus import AGENT_INTERFACE_NAME
 from src.main import MdSplitApplication
 

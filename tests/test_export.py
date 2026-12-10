@@ -16,9 +16,9 @@ import cairo
 import gi
 
 gi.require_version("GLib", "2.0")
+from details_cases import DETAILS_NEGATIVE, DETAILS_POSITIVE
 from gi.repository import GLib
 
-from details_cases import DETAILS_NEGATIVE, DETAILS_POSITIVE
 from src import exporting as exporting_module
 from src.exporting import render_html, write_pdf
 from src.markdown_parser import create_parser
@@ -291,16 +291,16 @@ with tempfile.TemporaryDirectory() as tmp:
     finally:
         exporting_module._PdfWriter._draw_text = original_text
         exporting_module._PdfWriter._draw_code = original_code
-    drawn_text = "\n".join(drawn)
-    assert "hidden heading text" not in drawn_text, drawn_text
-    assert "secret comment" not in drawn_text, drawn_text
-    assert "comment only" not in drawn_text, drawn_text
-    assert "line secret" not in drawn_text, drawn_text
-    assert "Visible heading" in drawn_text, drawn_text
-    assert "before" in drawn_text and "after" in drawn_text, drawn_text
-    assert "&lt;!-- kept code --&gt;" in drawn_text, drawn_text
-    assert "<!-- kept fence -->" in drawn_text, drawn_text
-    assert "<!-- kept indent -->" in drawn_text, drawn_text
+    comment_text = "\n".join(drawn)
+    assert "hidden heading text" not in comment_text, comment_text
+    assert "secret comment" not in comment_text, comment_text
+    assert "comment only" not in comment_text, comment_text
+    assert "line secret" not in comment_text, comment_text
+    assert "Visible heading" in comment_text, comment_text
+    assert "before" in comment_text and "after" in comment_text, comment_text
+    assert "&lt;!-- kept code --&gt;" in comment_text, comment_text
+    assert "<!-- kept fence -->" in comment_text, comment_text
+    assert "<!-- kept indent -->" in comment_text, comment_text
     assert comment_pdf.read_bytes().startswith(b"%PDF")
 
     # PDF has no interactive disclosure. It still prints the summary and the

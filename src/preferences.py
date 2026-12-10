@@ -5,7 +5,8 @@
 from __future__ import annotations
 
 import os
-from gettext import gettext as _, ngettext
+from gettext import gettext as _
+from gettext import ngettext
 from pathlib import Path
 
 import gi

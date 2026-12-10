@@ -8,9 +8,9 @@ from pathlib import Path
 SOURCE_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, SOURCE_ROOT)
 
+from details_cases import DETAILS_LINK_DOCUMENT
 from gi.repository import Gio
 
-from details_cases import DETAILS_LINK_DOCUMENT
 from src import paths
 from src.links import link_at_offset, links_in_text
 

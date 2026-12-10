@@ -22,7 +22,7 @@ gi.require_version("Adw", "1")
 gi.require_version("Gio", "2.0")
 gi.require_version("GLib", "2.0")
 gi.require_version("GtkSource", "5")
-from gi.repository import Adw, Gdk, Gio, GLib, Gtk, GtkSource
+from gi.repository import Adw, Gdk, Gio, GLib, Gtk
 
 if not Gtk.init_check() or Gdk.Display.get_default() is None:
     print("SKIP: no display available")
@@ -159,6 +159,7 @@ def run_checks():
         assert formatted["changed"] is True or formatted["changed_lines"] >= 0
 
         read_only = app._agent_dbus
+        assert read_only is not None
         old_read_only = read_only._read_only
         read_only._read_only = True
         try:

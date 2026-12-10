@@ -9,9 +9,9 @@ from pathlib import Path
 SOURCE_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, SOURCE_ROOT)
 
+from details_cases import DETAILS_NEGATIVE, DETAILS_POSITIVE
 from gi.repository import Gio
 
-from details_cases import DETAILS_NEGATIVE, DETAILS_POSITIVE
 from src.markdown_parser import create_parser
 from src.renderer import MarkdownRenderer
 

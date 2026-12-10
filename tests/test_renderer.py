@@ -28,6 +28,7 @@ if not Gtk.init_check() or Gdk.Display.get_default() is None:
 Adw.init()
 
 from details_cases import DETAILS_NEGATIVE, DETAILS_POSITIVE
+
 from src.markdown_view import MarkdownView
 from src.renderer import MarkdownRenderer
 

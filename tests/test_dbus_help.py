@@ -36,8 +36,8 @@ from src.agent_dbus import (
     AGENT_OBJECT_PATH,
     APP_ID,
     MUTATION_METHODS,
-    READ_ONLY_METHODS,
     READ_ONLY_ERROR,
+    READ_ONLY_METHODS,
     render_dbus_help,
 )
 from src.main import MdSplitApplication

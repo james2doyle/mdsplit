@@ -1,5 +1,6 @@
 """Headless tests for plugin manifest discovery and enablement."""
 
+import email.message
 import importlib.util
 import io
 import json
@@ -271,7 +272,7 @@ try:
             request.full_url,
             401,
             "Unauthorized",
-            hdrs=None,
+            hdrs=email.message.Message(),
             fp=io.BytesIO(b'{"error": {"message": "invalid token"}}'),
         )
 
@@ -392,7 +393,7 @@ try:
             request.full_url,
             401,
             "Unauthorized",
-            hdrs=None,
+            hdrs=email.message.Message(),
             fp=io.BytesIO(
                 b'{"error": {"message": "bad key '
                 + dummy_openai_key.encode()
@@ -569,7 +570,11 @@ try:
             raise AssertionError("Claude Code error was accepted")
 
     def fake_claude_timeout(argv, **kwargs):
-        raise subprocess.TimeoutExpired(argv, kwargs.get("timeout"))
+        timeout = kwargs.get("timeout")
+        raise subprocess.TimeoutExpired(
+            argv,
+            float(timeout) if isinstance(timeout, (int, float)) else 30.0,
+        )
 
     with mock.patch.object(
         claude_module.subprocess, "run", fake_claude_timeout
