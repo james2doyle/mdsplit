@@ -1,0 +1,18 @@
+{
+  "api": 1,
+  "id": "example.llm-claude-code",
+  "name": "LLM Summarize (Claude Code CLI)",
+  "version": "1.0",
+  "commands": [
+    {
+      "id": "summarize",
+      "title": "Summarize with Claude Code",
+      "argv": ["python3", "llm_claude_code.py"],
+      "input": "selection",
+      "output": "new-instance",
+      "when": "selection",
+      "timeout": 180,
+      "env": ["ANTHROPIC_API_KEY", "CLAUDE_BIN", "CLAUDE_MODEL"]
+    }
+  ]
+}

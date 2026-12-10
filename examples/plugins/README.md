@@ -27,6 +27,8 @@ that yourself. MD Split does not run plugins through a shell.
   the response in a new MD Split instance.
 - `llm-cloudflare/` calls the Cloudflare Workers AI OpenAI-compatible
   chat-completions endpoint and opens the response in a new MD Split instance.
+- `llm-claude-code/` runs the local Claude Code CLI in print mode
+  (`claude -p`) and opens the response in a new MD Split instance.
 
 For the LLM example, set these environment variables **before starting MD
 Split**:
@@ -66,6 +68,33 @@ Cloudflare request without D-Bus, a token, or network access:
 ```sh
 python3 llm-cloudflare/llm_cloudflare.py --dry-run
 ```
+
+For the Claude Code example, the `claude` CLI must be on `PATH` and
+authenticated (a stored `claude` login works; no variable below is required
+for that). Set these environment variables **before starting MD Split** only
+if you need them:
+
+```sh
+export ANTHROPIC_API_KEY="..."   # optional; API key instead of a stored login
+export CLAUDE_BIN="/path/to/claude"  # optional; if claude is not on PATH
+export CLAUDE_MODEL="sonnet"     # optional; passed as --model
+```
+
+The script runs `claude -p` in print mode with the selection on stdin and
+`--output-format json`, extracts the `result` field, and opens it in a new
+instance. All Claude tools are disabled (`--tools ""`, MCP tools disallowed)
+and `--no-session-persistence` keeps the prompt out of Claude Code
+transcripts, so the run can only return text. The manifest passes only the
+three variables above. To inspect the invocation without D-Bus, a Claude
+login, or network access:
+
+```sh
+python3 llm-claude-code/llm_claude_code.py --dry-run
+```
+
+Plugins run inside MD Split's sandbox, so in a Flatpak the host `claude`
+binary is usually not visible; this example is mainly for non-Flatpak
+installs (or a `claude` installed inside the runtime).
 
 The LLM examples write the response to a private `.md` file under your per-user
 cache directory and launches `md_split --new-instance`. If `XDG_CACHE_HOME`

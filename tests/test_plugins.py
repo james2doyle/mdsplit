@@ -10,6 +10,7 @@ import sys
 import tempfile
 import urllib.error
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 SOURCE_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -441,6 +442,154 @@ try:
     )
 finally:
     for name, value in saved_openai_env.items():
+        if value is None:
+            os.environ.pop(name, None)
+        else:
+            os.environ[name] = value
+
+# llm-claude-code example: dry-run needs no binary or login; summarize()
+# pipes the selection on stdin to `claude -p` with tools disabled and
+# extracts the JSON result; failures surface a scrubbed message.
+claude_code_dir = (
+    Path(SOURCE_ROOT) / "examples" / "plugins" / "llm-claude-code"
+)
+claude_code_plugin = load_plugin(claude_code_dir)
+assert claude_code_plugin.commands[0].timeout == 180
+assert "ANTHROPIC_API_KEY" in claude_code_plugin.commands[0].env
+claude_code_script = claude_code_dir / "llm_claude_code.py"
+claude_code_names = {
+    "ANTHROPIC_API_KEY",
+    "CLAUDE_BIN",
+    "CLAUDE_MODEL",
+    "MD_SPLIT_INVOCATION_ID",
+}
+claude_code_env = {
+    key: value
+    for key, value in os.environ.items()
+    if key not in claude_code_names
+}
+claude_dry = subprocess.run(
+    [sys.executable, str(claude_code_script), "--dry-run"],
+    capture_output=True,
+    text=True,
+    timeout=10,
+    env=claude_code_env,
+)
+assert claude_dry.returncode == 0, claude_dry.stderr
+dry_payload = json.loads(claude_dry.stdout)
+assert dry_payload["argv"][0] == "claude"
+assert "-p" in dry_payload["argv"]
+assert dry_payload["argv"][
+    dry_payload["argv"].index("--output-format") + 1
+] == "json"
+assert dry_payload["stdin"] == "<selected text>"
+
+dummy_claude_key = "dummy-anthropic-key-must-not-leak"
+failed_env = dict(claude_code_env)
+failed_env["ANTHROPIC_API_KEY"] = dummy_claude_key
+failed = subprocess.run(
+    [sys.executable, str(claude_code_script)],
+    capture_output=True,
+    text=True,
+    timeout=10,
+    env=failed_env,
+)
+assert failed.returncode != 0
+assert dummy_claude_key not in failed.stderr
+assert dummy_claude_key not in failed.stdout
+assert "MD_SPLIT_INVOCATION_ID" in failed.stderr
+
+claude_spec = importlib.util.spec_from_file_location(
+    "llm_claude_code_example", claude_code_script
+)
+assert claude_spec is not None and claude_spec.loader is not None
+claude_module = importlib.util.module_from_spec(claude_spec)
+claude_spec.loader.exec_module(claude_module)
+saved_claude_env = {
+    name: os.environ.get(name) for name in claude_code_names
+}
+os.environ["ANTHROPIC_API_KEY"] = dummy_claude_key
+os.environ["CLAUDE_BIN"] = "/fake/claude"
+os.environ.pop("CLAUDE_MODEL", None)
+try:
+    captured = {}
+
+    def fake_claude_success(argv, **kwargs):
+        captured["argv"] = argv
+        captured["input"] = kwargs.get("input")
+        return SimpleNamespace(
+            returncode=0,
+            stdout=json.dumps(
+                {
+                    "type": "result",
+                    "subtype": "success",
+                    "result": "# Summary\n\nbody text",
+                }
+            ),
+            stderr="",
+        )
+
+    with mock.patch.object(
+        claude_module.subprocess, "run", fake_claude_success
+    ):
+        assert (
+            claude_module.summarize("selected *text*")
+            == "# Summary\n\nbody text"
+        )
+    assert captured["input"] == "selected *text*"
+    assert captured["argv"][0] == "/fake/claude"
+    assert "-p" in captured["argv"]
+    assert captured["argv"][
+        captured["argv"].index("--tools") + 1
+    ] == ""
+
+    def fake_claude_error(argv, **kwargs):
+        return SimpleNamespace(
+            returncode=1,
+            stdout=json.dumps(
+                {
+                    "type": "result",
+                    "subtype": "error_during_execution",
+                    "is_error": True,
+                    "errors": [f"bad key {dummy_claude_key}"],
+                }
+            ),
+            stderr="",
+        )
+
+    with mock.patch.object(
+        claude_module.subprocess, "run", fake_claude_error
+    ):
+        try:
+            claude_module.summarize("hello")
+        except RuntimeError as error:
+            assert "bad key" in str(error)
+            assert dummy_claude_key not in str(error)
+        else:
+            raise AssertionError("Claude Code error was accepted")
+
+    def fake_claude_timeout(argv, **kwargs):
+        raise subprocess.TimeoutExpired(argv, kwargs.get("timeout"))
+
+    with mock.patch.object(
+        claude_module.subprocess, "run", fake_claude_timeout
+    ):
+        try:
+            claude_module.summarize("hello")
+        except RuntimeError as error:
+            assert "timed out" in str(error)
+        else:
+            raise AssertionError("Claude Code timeout was accepted")
+
+    os.environ["CLAUDE_BIN"] = "/nonexistent/claude-md-split-test"
+    try:
+        claude_module.summarize("hello")
+    except RuntimeError as error:
+        assert "not found" in str(error)
+    else:
+        raise AssertionError("missing Claude CLI was accepted")
+finally:
+    for name, value in saved_claude_env.items():
         if value is None:
             os.environ.pop(name, None)
         else:

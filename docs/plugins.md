@@ -37,6 +37,16 @@ name is also accepted) before starting MD Split. Its default model requires
 paid access (Workers Paid or prepaid AI Gateway credits); set
 `CLOUDFLARE_MODEL` to use a different model.
 
+The `llm-claude-code` example instead runs the local Claude Code CLI in
+print mode (`claude -p`) with the selection on stdin and
+`--output-format json`, extracts the `result` field, and opens it the same
+way. It requires `claude` on `PATH` (or `CLAUDE_BIN`) and an existing Claude
+Code login (or `ANTHROPIC_API_KEY`); `CLAUDE_MODEL` optionally passes
+`--model`. All Claude tools are disabled for the run and
+`--no-session-persistence` keeps the prompt out of Claude Code transcripts.
+The `claude` binary must be visible inside MD Split's sandbox, which a host
+install usually is not under Flatpak.
+
 The `llm-openai` example writes its response to a private `.md` file under
 your per-user cache directory and launches `md_split --new-instance` instead of
 modifying the source document. If `XDG_CACHE_HOME` points outside your home
