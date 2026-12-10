@@ -24,7 +24,7 @@
 
   <screenshots>
     <screenshot type="default">
-      <image type="source" width="1150" height="770">https://raw.githubusercontent.com/james2doyle/mdsplit/v2.0.0/docs/screenshot.png</image>
+      <image type="source" width="1150" height="770">https://raw.githubusercontent.com/james2doyle/mdsplit/v2.1.0/docs/screenshot.png</image>
       <caption>Markdown source and rendered preview side by side</caption>
     </screenshot>
   </screenshots>
@@ -70,6 +70,17 @@
   </branding>
 
   <releases>
+    <release version="2.1.0" date="2026-12-10">
+      <description translate="no">
+        <p>Scrollable wide tables and additional example plugins.</p>
+        <ul>
+          <li>Wide tables in the preview can now scroll horizontally at their natural width in a per-table scroller, so the window can shrink below the table width. A new preference enables this and sets the maximum width in characters for wrapped columns in scrolled tables (45 by default; 0 disables the cap). Disabled keeps the legacy fit-and-wrap behaviour; HTML and PDF export are unchanged.</li>
+          <li>New example plugins: `llm-cloudflare/` calls the Cloudflare Workers AI OpenAI-compatible chat-completions endpoint, and `llm-claude-code/` runs the local Claude Code CLI in print mode with tools disabled. Both open the response in a new MD Split instance from a private per-user cache file and never print credentials.</li>
+          <li>The `format-selection` and `llm-openai` examples were improved: fenced code blocks are left unchanged by the formatter, heading titles such as &quot;C#&quot; survive, and remote LLM endpoints are expected over HTTPS.</li>
+          <li>Flatpak update: flatpak update --user io.github.james2doyle.MdSplit</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.0.0" date="2026-12-04">
       <description translate="no">
         <p>Opt-in context-menu plugins and collapsible details sections.</p>
