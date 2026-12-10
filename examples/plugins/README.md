@@ -19,11 +19,14 @@ that yourself. MD Split does not run plugins through a shell.
 ## Examples
 
 - `format-selection/` normalizes trailing whitespace and ATX heading spacing in
-  the selected Markdown, then replaces the selection.
+  the selected Markdown (fenced code blocks are left unchanged), then replaces
+  the selection.
 - `summarize/` inserts a short local summary after the selection. It is a
   deliberately simple word-based example, not an LLM.
 - `llm-openai/` calls an OpenAI-compatible chat-completions endpoint and opens
   the response in a new MD Split instance.
+- `llm-cloudflare/` calls the Cloudflare Workers AI OpenAI-compatible
+  chat-completions endpoint and opens the response in a new MD Split instance.
 
 For the LLM example, set these environment variables **before starting MD
 Split**:
@@ -31,18 +34,40 @@ Split**:
 ```sh
 export OPENAI_API_KEY="..."                 # required for real requests
 export OPENAI_BASE_URL="https://api.openai.com/v1"  # optional
-export OPENAI_MODEL="gpt-4o-mini"            # optional
+export OPENAI_MODEL="gpt-6-luna"              # optional
 ```
 
-The manifest passes only those three variables to the plugin. The script does
-not print the key, prompt, or response. To inspect the request without D-Bus,
-a key, or network access:
+Use an `https://` `OPENAI_BASE_URL` for remote endpoints; an `http://` URL
+sends the API key and the selected text unencrypted (sensible only for a local
+server). The manifest passes only those three variables to the plugin. The
+script does not print the key, prompt, or response. To inspect the request
+without D-Bus, a key, or network access:
 
 ```sh
 python3 llm-openai/llm_openai.py --dry-run
 ```
 
-The LLM example writes the response to a private `.md` file under your per-user
+For the Cloudflare example, set these environment variables **before starting
+MD Split**:
+
+```sh
+export CLOUDFLARE_ACCOUNT_ID="..."   # required
+export CLOUDFLARE_API_TOKEN="..."    # required; Account > Workers AI > Read
+                                     # permission (legacy CLOUDFLARE_AIG_TOKEN
+                                     # is also accepted)
+export CLOUDFLARE_MODEL="@cf/..."    # optional; the default model requires
+                                     # paid access (Workers Paid or prepaid
+                                     # AI Gateway credits)
+```
+
+The manifest passes only those variables to the plugin. To inspect the
+Cloudflare request without D-Bus, a token, or network access:
+
+```sh
+python3 llm-cloudflare/llm_cloudflare.py --dry-run
+```
+
+The LLM examples write the response to a private `.md` file under your per-user
 cache directory and launches `md_split --new-instance`. If `XDG_CACHE_HOME`
 points outside your home (for example, `/tmp`), it falls back to
 `~/.cache/md-split/llm`; a separately launched Flatpak instance may not share

@@ -3,8 +3,10 @@
 
 The response opens in a new MD Split instance. Set OPENAI_API_KEY in the
 environment before starting MD Split. Optional: OPENAI_BASE_URL (default
-https://api.openai.com/v1) and OPENAI_MODEL (default gpt-4o-mini). The manifest
-passes only those three variables to the plugin. Use --dry-run to inspect the
+https://api.openai.com/v1) and OPENAI_MODEL (default gpt-6-luna). The manifest
+passes only those three variables to the plugin. Use an https:// base URL for
+remote endpoints; an http:// URL sends the API key and the selected text
+unencrypted (sensible only for a local server). Use --dry-run to inspect the
 request without D-Bus, a key, or network.
 """
 
@@ -14,6 +16,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -31,7 +35,7 @@ OBJECT_PATH = os.environ.get(
 )
 INTERFACE = "io.github.james2doyle.MdSplit.Plugin1"
 DEFAULT_BASE_URL = "https://api.openai.com/v1"
-DEFAULT_MODEL = "gpt-4o-mini"
+DEFAULT_MODEL = "gpt-6-luna"
 
 
 def call(method, parameters):
@@ -50,8 +54,9 @@ def call(method, parameters):
 
 
 def request_payload(text):
+    model = (os.environ.get("OPENAI_MODEL") or "").strip()
     return {
-        "model": os.environ.get("OPENAI_MODEL", DEFAULT_MODEL),
+        "model": model or DEFAULT_MODEL,
         "messages": [
             {
                 "role": "system",
@@ -63,16 +68,68 @@ def request_payload(text):
 
 
 def endpoint():
-    base = os.environ.get("OPENAI_BASE_URL", DEFAULT_BASE_URL).rstrip("/")
+    base = (os.environ.get("OPENAI_BASE_URL") or "").strip() or DEFAULT_BASE_URL
+    base = base.rstrip("/")
     if base.endswith("/chat/completions"):
         return base
     return f"{base}/chat/completions"
 
 
-def summarize(text):
-    api_key = os.environ.get("OPENAI_API_KEY")
-    if not api_key:
+def api_key_value():
+    key = (os.environ.get("OPENAI_API_KEY") or "").strip()
+    if not key:
         raise RuntimeError("OPENAI_API_KEY is not set")
+    return key
+
+
+def _error_detail(body, secret):
+    """Extract a short, secret-free message from an API error body."""
+    text = body.decode("utf-8", errors="replace").strip()
+    detail = ""
+    try:
+        payload = json.loads(text)
+    except ValueError:
+        payload = None
+    if isinstance(payload, dict):
+        error = payload.get("error")
+        if isinstance(error, dict):
+            detail = str(error.get("message") or "")
+        elif error:
+            detail = str(error)
+        if not detail and isinstance(payload.get("errors"), list):
+            parts = []
+            for item in payload["errors"]:
+                if isinstance(item, dict) and item.get("message"):
+                    parts.append(str(item["message"]))
+                elif item:
+                    parts.append(str(item))
+            detail = "; ".join(parts)
+    detail = " ".join((detail or text).split())
+    if secret:
+        detail = detail.replace(secret, "[redacted]")
+    return detail[:500]
+
+
+class _StripRedirectAuth(urllib.request.HTTPRedirectHandler):
+    """Drop Authorization when a redirect leaves the original origin."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        new = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if new is None:
+            return None
+        old = urllib.parse.urlparse(req.full_url)
+        target = urllib.parse.urlparse(new.full_url)
+        if (target.scheme, target.netloc) != (old.scheme, old.netloc):
+            for store in (new.headers, new.unredirected_hdrs):
+                for key in [
+                    name for name in store if name.lower() == "authorization"
+                ]:
+                    del store[key]
+        return new
+
+
+def summarize(text):
+    api_key = api_key_value()
     request = urllib.request.Request(
         endpoint(),
         data=json.dumps(request_payload(text)).encode("utf-8"),
@@ -82,9 +139,34 @@ def summarize(text):
         },
         method="POST",
     )
-    with urllib.request.urlopen(request, timeout=60) as response:
-        payload = json.load(response)
-    return payload["choices"][0]["message"]["content"].strip()
+    opener = urllib.request.build_opener(_StripRedirectAuth())
+    try:
+        with opener.open(request, timeout=60) as response:
+            payload = json.load(response)
+    except urllib.error.HTTPError as error:
+        detail = _error_detail(error.read(), api_key)
+        suffix = f": {detail}" if detail else ""
+        raise RuntimeError(
+            f"OpenAI-compatible API HTTP {error.code}{suffix}"
+        ) from error
+    except urllib.error.URLError as error:
+        raise RuntimeError(
+            f"Could not reach the OpenAI-compatible API: {error.reason}"
+        ) from error
+    choices = payload.get("choices") if isinstance(payload, dict) else None
+    content = None
+    if choices and isinstance(choices[0], dict):
+        message = choices[0].get("message") or {}
+        if isinstance(message, dict):
+            content = message.get("content")
+    if isinstance(content, list):
+        content = "".join(
+            part.get("text", "") if isinstance(part, dict) else str(part)
+            for part in content
+        )
+    if not isinstance(content, str) or not content.strip():
+        raise RuntimeError("API returned an empty response")
+    return content.strip()
 
 
 def response_directory():

@@ -1,10 +1,16 @@
 """Headless tests for plugin manifest discovery and enablement."""
 
+import importlib.util
+import io
 import json
 import os
+import runpy
+import subprocess
 import sys
 import tempfile
+import urllib.error
 from pathlib import Path
+from unittest import mock
 
 SOURCE_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, SOURCE_ROOT)
@@ -164,4 +170,280 @@ remove_listener()
 registry.close()
 
 assert plugin_root().name == "plugins"
+
+# The shipped Cloudflare example validates, its dry run needs no token or
+# network, and failures must neither leak the token nor mask the cause.
+cloudflare_dir = Path(SOURCE_ROOT) / "examples" / "plugins" / "llm-cloudflare"
+cloudflare_plugin = load_plugin(cloudflare_dir)
+assert "CLOUDFLARE_API_TOKEN" in cloudflare_plugin.commands[0].env
+cloudflare_script = cloudflare_dir / "llm_cloudflare.py"
+cloudflare_names = {
+    "CLOUDFLARE_API_TOKEN",
+    "CLOUDFLARE_AIG_TOKEN",
+    "CLOUDFLARE_ACCOUNT_ID",
+    "CLOUDFLARE_MODEL",
+    "MD_SPLIT_INVOCATION_ID",
+}
+cloudflare_env = {
+    key: value
+    for key, value in os.environ.items()
+    if key not in cloudflare_names
+}
+dry_run = subprocess.run(
+    [sys.executable, str(cloudflare_script), "--dry-run"],
+    capture_output=True,
+    text=True,
+    timeout=10,
+    env=cloudflare_env,
+)
+assert dry_run.returncode == 0, dry_run.stderr
+dry_payload = json.loads(dry_run.stdout)
+assert dry_payload["model"]
+assert dry_payload["messages"][1]["content"] == "<selected text>"
+
+dummy_token = "dummy-token-must-not-leak"
+for account_id in ("fake-account", None):
+    failed_env = dict(cloudflare_env)
+    failed_env["CLOUDFLARE_API_TOKEN"] = dummy_token
+    if account_id is not None:
+        failed_env["CLOUDFLARE_ACCOUNT_ID"] = account_id
+    failed = subprocess.run(
+        [sys.executable, str(cloudflare_script)],
+        capture_output=True,
+        text=True,
+        timeout=10,
+        env=failed_env,
+    )
+    assert failed.returncode != 0
+    assert dummy_token not in failed.stderr
+    assert dummy_token not in failed.stdout
+    assert "MD_SPLIT_INVOCATION_ID" in failed.stderr
+
+# HTTP error bodies surface their message (secret scrubbed); a null content
+# response is a clean error instead of an AttributeError.
+spec = importlib.util.spec_from_file_location(
+    "llm_cloudflare_example", cloudflare_script
+)
+assert spec is not None and spec.loader is not None
+cloudflare_module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(cloudflare_module)
+saved_env = {name: os.environ.get(name) for name in cloudflare_names}
+
+
+class FakeOpener:
+    def __init__(self, behavior):
+        self._behavior = behavior
+
+    def open(self, request, timeout=None):
+        return self._behavior(request)
+
+
+os.environ["CLOUDFLARE_API_TOKEN"] = dummy_token
+os.environ["CLOUDFLARE_ACCOUNT_ID"] = "fake-account"
+try:
+    detail = cloudflare_module._error_detail(
+        b'{"error": {"message": "bad credentials ' + dummy_token.encode()
+        + b'"}}',
+        dummy_token,
+    )
+    assert "bad credentials" in detail
+    assert dummy_token not in detail
+
+    def fake_empty_response(request):
+        body = {"choices": [{"message": {"content": None}}]}
+        return io.BytesIO(json.dumps(body).encode("utf-8"))
+
+    with mock.patch.object(
+        cloudflare_module.urllib.request,
+        "build_opener",
+        lambda *handlers: FakeOpener(fake_empty_response),
+    ):
+        try:
+            cloudflare_module.summarize("hello")
+        except RuntimeError as error:
+            assert "empty response" in str(error)
+        else:
+            raise AssertionError("null content was accepted")
+
+    def fake_http_error_response(request):
+        raise urllib.error.HTTPError(
+            request.full_url,
+            401,
+            "Unauthorized",
+            hdrs=None,
+            fp=io.BytesIO(b'{"error": {"message": "invalid token"}}'),
+        )
+
+    with mock.patch.object(
+        cloudflare_module.urllib.request,
+        "build_opener",
+        lambda *handlers: FakeOpener(fake_http_error_response),
+    ):
+        try:
+            cloudflare_module.summarize("hello")
+        except RuntimeError as error:
+            assert "HTTP 401" in str(error)
+            assert "invalid token" in str(error)
+            assert dummy_token not in str(error)
+        else:
+            raise AssertionError("HTTP 401 was accepted")
+finally:
+    for name, value in saved_env.items():
+        if value is None:
+            os.environ.pop(name, None)
+        else:
+            os.environ[name] = value
+
+# format-selection: fenced code is preserved verbatim, and a closing hash
+# run is only stripped when preceded by whitespace.
+format_namespace = runpy.run_path(
+    str(
+        Path(SOURCE_ROOT)
+        / "examples"
+        / "plugins"
+        / "format-selection"
+        / "format_selection.py"
+    )
+)
+format_markdown = format_namespace["format_markdown"]
+fenced = "```md\n#  code heading  \nline with trailing spaces   \n```"
+assert format_markdown(fenced) == fenced
+long_fence = "````\n```\n#  still code  \n````\n#  after  "
+assert (
+    format_markdown(long_fence)
+    == "````\n```\n#  still code  \n````\n# after"
+)
+unclosed = "~~~\n#  code  "
+assert format_markdown(unclosed) == unclosed
+assert format_markdown("# C#") == "# C#"
+assert format_markdown("# Title #hashtag") == "# Title #hashtag"
+assert format_markdown("# Title ##  ") == "# Title"
+assert format_markdown("#  Hello  ") == "# Hello"
+
+# llm-openai example: empty/padded env values fall back or are stripped,
+# HTTP error bodies surface (secret scrubbed), null content is a clean
+# error, and Authorization is dropped on cross-origin redirects.
+openai_dir = Path(SOURCE_ROOT) / "examples" / "plugins" / "llm-openai"
+openai_script = openai_dir / "llm_openai.py"
+openai_names = {
+    "OPENAI_API_KEY",
+    "OPENAI_BASE_URL",
+    "OPENAI_MODEL",
+    "MD_SPLIT_INVOCATION_ID",
+}
+openai_env = {
+    key: value for key, value in os.environ.items() if key not in openai_names
+}
+openai_env["OPENAI_MODEL"] = " "
+openai_dry = subprocess.run(
+    [sys.executable, str(openai_script), "--dry-run"],
+    capture_output=True,
+    text=True,
+    timeout=10,
+    env=openai_env,
+)
+assert openai_dry.returncode == 0, openai_dry.stderr
+assert json.loads(openai_dry.stdout)["model"]
+
+openai_spec = importlib.util.spec_from_file_location(
+    "llm_openai_example", openai_script
+)
+assert openai_spec is not None and openai_spec.loader is not None
+openai_module = importlib.util.module_from_spec(openai_spec)
+openai_spec.loader.exec_module(openai_module)
+saved_openai_env = {name: os.environ.get(name) for name in openai_names}
+dummy_openai_key = "dummy-openai-key-must-not-leak"
+try:
+    os.environ["OPENAI_MODEL"] = " "
+    assert openai_module.request_payload("x")["model"] == (
+        openai_module.DEFAULT_MODEL
+    )
+    os.environ["OPENAI_BASE_URL"] = ""
+    assert (
+        openai_module.endpoint()
+        == "https://api.openai.com/v1/chat/completions"
+    )
+    os.environ["OPENAI_BASE_URL"] = "  https://example.com/v1/  "
+    assert (
+        openai_module.endpoint()
+        == "https://example.com/v1/chat/completions"
+    )
+    os.environ["OPENAI_API_KEY"] = dummy_openai_key
+
+    def openai_empty_response(request):
+        body = {"choices": [{"message": {"content": None}}]}
+        return io.BytesIO(json.dumps(body).encode("utf-8"))
+
+    with mock.patch.object(
+        openai_module.urllib.request,
+        "build_opener",
+        lambda *handlers: FakeOpener(openai_empty_response),
+    ):
+        try:
+            openai_module.summarize("hello")
+        except RuntimeError as error:
+            assert "empty response" in str(error)
+        else:
+            raise AssertionError("null content was accepted")
+
+    def openai_http_error_response(request):
+        raise urllib.error.HTTPError(
+            request.full_url,
+            401,
+            "Unauthorized",
+            hdrs=None,
+            fp=io.BytesIO(
+                b'{"error": {"message": "bad key '
+                + dummy_openai_key.encode()
+                + b'"}}'
+            ),
+        )
+
+    with mock.patch.object(
+        openai_module.urllib.request,
+        "build_opener",
+        lambda *handlers: FakeOpener(openai_http_error_response),
+    ):
+        try:
+            openai_module.summarize("hello")
+        except RuntimeError as error:
+            assert "HTTP 401" in str(error)
+            assert "bad key" in str(error)
+            assert dummy_openai_key not in str(error)
+        else:
+            raise AssertionError("HTTP 401 was accepted")
+
+    handler = openai_module._StripRedirectAuth()
+    original = openai_module.urllib.request.Request(
+        "https://api.openai.com/v1/chat/completions",
+        data=b"{}",
+        method="POST",
+        headers={"Authorization": f"Bearer {dummy_openai_key}"},
+    )
+    cross_host = handler.redirect_request(
+        original, None, 302, "", {}, "https://evil.example/steal"
+    )
+    assert cross_host is not None
+    assert all(
+        name.lower() != "authorization" for name in cross_host.headers
+    )
+    same_host = handler.redirect_request(
+        original,
+        None,
+        302,
+        "",
+        {},
+        "https://api.openai.com/v1/chat/completions",
+    )
+    assert same_host is not None
+    assert any(
+        name.lower() == "authorization" for name in same_host.headers
+    )
+finally:
+    for name, value in saved_openai_env.items():
+        if value is None:
+            os.environ.pop(name, None)
+        else:
+            os.environ[name] = value
+
 print("ok: plugin manifest and registry")

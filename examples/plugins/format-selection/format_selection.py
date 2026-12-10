@@ -37,9 +37,33 @@ def call(method, parameters):
 
 def format_markdown(text):
     lines = []
-    for line in text.splitlines():
-        line = line.rstrip()
-        match = re.match(r"^( {0,3})(#{1,6})[ \t]+(.*?)[ \t]*#*[ \t]*$", line)
+    fence_char = ""
+    fence_len = 0
+    for raw_line in text.splitlines():
+        if fence_char:
+            # Inside a fenced code block: preserve the line verbatim.
+            lines.append(raw_line)
+            close = re.match(r"^ {0,3}(`{3,}|~{3,})[ \t]*$", raw_line)
+            if (
+                close
+                and close.group(1)[0] == fence_char
+                and len(close.group(1)) >= fence_len
+            ):
+                fence_char = ""
+                fence_len = 0
+            continue
+        fence = re.match(r"^ {0,3}(`{3,}|~{3,})(.*)$", raw_line)
+        if fence and not (fence.group(1).startswith("`") and "`" in fence.group(2)):
+            fence_char = fence.group(1)[0]
+            fence_len = len(fence.group(1))
+            lines.append(raw_line)
+            continue
+        line = raw_line.rstrip()
+        # A closing hash run is only a closing sequence when preceded by
+        # whitespace, so titles such as "C#" or "#hashtag" survive.
+        match = re.match(
+            r"^( {0,3})(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$", line
+        )
         if match:
             indent, marker, title = match.groups()
             line = f"{indent}{marker} {title}" if title else f"{indent}{marker}"

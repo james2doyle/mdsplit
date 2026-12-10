@@ -1,0 +1,26 @@
+{
+  "api": 1,
+  "id": "james2doyle.llm-cloudflare",
+  "name": "LLM Summarize (Cloudflare-compatible)",
+  "version": "1.0",
+  "commands": [
+    {
+      "id": "summarize",
+      "title": "Summarize with LLM",
+      "argv": [
+        "python3",
+        "llm_cloudflare.py"
+      ],
+      "input": "selection",
+      "output": "new-instance",
+      "when": "selection",
+      "timeout": 120,
+      "env": [
+        "CLOUDFLARE_ACCOUNT_ID",
+        "CLOUDFLARE_API_TOKEN",
+        "CLOUDFLARE_AIG_TOKEN",
+        "CLOUDFLARE_MODEL"
+      ]
+    }
+  ]
+}

@@ -29,6 +29,14 @@ network, and home access, so plugin D-Bus calls need no new permission. Host
 virtualenvs and host-only executables are not visible inside the sandbox.
 
 See [examples/plugins](../examples/plugins/README.md) for copyable examples.
+The `llm-cloudflare` example does the same against the Cloudflare Workers AI
+OpenAI-compatible endpoint. Set `CLOUDFLARE_ACCOUNT_ID` and
+`CLOUDFLARE_API_TOKEN` (a Cloudflare API token with the
+**Account > Workers AI > Read** permission; the legacy `CLOUDFLARE_AIG_TOKEN`
+name is also accepted) before starting MD Split. Its default model requires
+paid access (Workers Paid or prepaid AI Gateway credits); set
+`CLOUDFLARE_MODEL` to use a different model.
+
 The `llm-openai` example writes its response to a private `.md` file under
 your per-user cache directory and launches `md_split --new-instance` instead of
 modifying the source document. If `XDG_CACHE_HOME` points outside your home
