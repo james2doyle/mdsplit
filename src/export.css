@@ -404,3 +404,45 @@ img {
 .markdown-alert-caution {
   border-left-color: var(--md-error);
 }
+
+.md-frontmatter {
+  border: 1px solid var(--nc-bg-3);
+  border-radius: 6px;
+  background: var(--nc-bg-2);
+  margin-bottom: 1rem;
+}
+
+table.md-frontmatter {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+table.md-frontmatter th,
+table.md-frontmatter td {
+  border: 0;
+  border-bottom: 1px solid var(--nc-bg-3);
+  padding: .45rem .75rem;
+  vertical-align: top;
+}
+
+table.md-frontmatter th {
+  background: transparent;
+  width: 1%;
+  white-space: nowrap;
+  font-weight: 700;
+}
+
+table.md-frontmatter tr:nth-child(2n) {
+  background: transparent;
+}
+
+table.md-frontmatter tr:last-child th,
+table.md-frontmatter tr:last-child td {
+  border-bottom: 0;
+}
+
+pre.md-frontmatter-code {
+  padding: .75rem 1rem;
+  overflow: auto;
+  font-family: var(--nc-font-mono);
+}

@@ -25,8 +25,8 @@ small app stylesheet.
 | `src/spellcheck.py` | Optional libspelling backend, language discovery and fallback |
 | `src/editing.py` | Pure `TextEdit` helpers: wrapping, link completion, formatting, list continuation, search, and replace-all |
 | `src/links.py` | Source-editor link detection: inline, autolink and reference ranges with code-span and fence exclusion |
-| `src/formatting.py` | Pure Markdown source normalizer: headings, lists, block quotes, fences, tables, blank lines and diff summaries |
-| `src/markdown_parser.py` | Shared `markdown-it-py` + GFM parser configuration |
+| `src/formatting.py` | Pure Markdown source normalizer: headings, lists, block quotes, fences, tables, blank lines and diff summaries; preserves leading front matter |
+| `src/markdown_parser.py` | Shared `markdown-it-py` + GFM parser configuration, strict leading YAML front matter rule, and simple metadata entry parser |
 | `src/renderer.py` | Markdown tokens to native GTK widgets, links, images, code blocks |
 | `src/markdown_view.py` | Scrollable preview, empty/oversized states, theme rerendering, scroll fraction |
 | `src/exporting.py` | Standalone HTML and Cairo/Pango PDF export |
@@ -79,7 +79,8 @@ formatting or list operation as one step.
 `src/document.py` counts words and estimates reading time at 200 words per
 minute. CJK characters count individually. The status bar shows document
 totals, or the selected slice while a selection exists; counts above the
-large-document threshold stay paused.
+large-document threshold stay paused. Counts use the raw editor text, so YAML
+front matter and Markdown syntax are included rather than parsed or excluded.
 
 ## File I/O
 
@@ -97,9 +98,12 @@ large-document threshold stay paused.
 ## Formatting
 
 `src/formatting.py` normalizes Markdown source without rewriting inline
-content, link destinations, front matter or code block contents. It uses the
-shared GFM parser to locate headings, list items, block quotes, fenced code
-and tables, then applies line-based changes only inside those ranges. List
+content, link destinations, front matter or code block contents. Leading YAML
+front matter is split with the shared parser rule so delimiters are recognized
+identically in preview, export and formatting; it is preserved verbatim and
+never reflowed. The formatter uses the shared GFM parser to locate headings,
+list items, block quotes, fenced code and tables, then applies line-based
+changes only inside those ranges. List
 marker characters are preserved because changing `*` and `+` can merge two
 adjacent lists and alter the rendered structure. Tables are padded for visual
 alignment; cell text and escaped pipes stay intact.

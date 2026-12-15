@@ -43,6 +43,8 @@ GUI launches from the terminal; `md_split --help`, `md_split --dbus-help` and
   alerts and footnotes
 - Native rendering for headings, paragraphs, links, lists, block quotes,
   fenced and indented code blocks, tables, images and horizontal rules
+- Leading YAML front matter as a metadata card in the preview and HTML/PDF
+  exports, preserved verbatim by formatting
 - System, light and dark appearance with system as the default
 - Optional bundled demo document when opening without a file
 - Synchronized editor/preview scrolling

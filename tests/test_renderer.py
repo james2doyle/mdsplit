@@ -684,6 +684,79 @@ with tempfile.TemporaryDirectory() as tmp:
     assert tinted.get_use_markup(), tinted.get_label()
     assert tinted.get_text() == ":", tinted.get_label()
 
+    # YAML front matter renders as a compact metadata card, not an hr/fake
+    # heading, and all key/value text stays escaped.
+    front_renderer = MarkdownRenderer()
+    front_root = front_renderer.render(
+        "---\n"
+        "title: Hello <world> & more\n"
+        "tags: [a, b]\n"
+        "---\n"
+        "# Heading\n"
+    )
+    front_text = all_text(front_root)
+    assert "title" in front_text and "tags" in front_text, front_text
+    assert "Hello <world> & more" in front_text, front_text
+    assert "[a, b]" in front_text, front_text
+    assert "Heading" in front_text, front_text
+    front_labels = labels(front_root)
+    assert [
+        label
+        for label in front_labels
+        if "md-frontmatter-key" in label.get_css_classes()
+    ], "metadata keys missing"
+    front_markups = "\n".join(
+        label.get_label() or "" for label in front_labels
+    )
+    assert "&lt;world&gt; &amp; more" in front_markups, front_markups
+    assert not any(
+        "md-h2" in label.get_css_classes() for label in front_labels
+    )
+    assert not any(
+        isinstance(widget, Gtk.Separator)
+        for widget in walk(front_root)
+    ), "front matter rendered a horizontal rule"
+    assert any(
+        "md-frontmatter" in widget.get_css_classes()
+        for widget in walk(front_root)
+        if isinstance(widget, Gtk.Box)
+    ), "metadata card missing"
+
+    complex_root = MarkdownRenderer().render(
+        "---\n"
+        "tags:\n"
+        "  - one\n"
+        "  - two\n"
+        "---\n"
+        "# Body\n"
+    )
+    complex_labels = labels(complex_root)
+    complex_meta = [
+        label
+        for label in complex_labels
+        if "md-frontmatter-code" in label.get_css_classes()
+    ]
+    assert complex_meta, "complex front matter fallback missing"
+    assert "tags:\n  - one\n  - two" in complex_meta[0].get_text(), (
+        complex_meta[0].get_text()
+    )
+    assert not any(
+        "md-frontmatter-key" in label.get_css_classes()
+        for label in complex_labels
+    )
+
+    # Unclosed and mid-document blocks do not become metadata.
+    no_front = MarkdownRenderer().render(
+        "---\nkey: value\n# Heading\n"
+    )
+    assert not any(
+        "md-frontmatter" in widget.get_css_classes()
+        for widget in walk(no_front)
+    ), "unclosed block became metadata"
+    assert any(
+        isinstance(widget, Gtk.Separator) for widget in walk(no_front)
+    ), "unclosed block should keep its horizontal rule"
+
     assert "WebKit" not in sys.modules, "renderer must not use WebKit"
 
     view = MarkdownView()

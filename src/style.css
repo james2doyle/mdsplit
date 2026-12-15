@@ -68,6 +68,21 @@
   font-weight: 600;
 }
 
+.md-frontmatter {
+  background-color: alpha(@card_bg_color, 0.65);
+  border: 1px solid @borders;
+  border-radius: 8px;
+  padding: 8px 12px;
+}
+
+.md-frontmatter-key {
+  font-weight: 600;
+}
+
+.md-frontmatter-code {
+  font-family: monospace;
+}
+
 .md-alert {
   border-radius: 8px;
   padding: 10px 14px;

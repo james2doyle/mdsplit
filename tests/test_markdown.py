@@ -12,12 +12,74 @@ sys.path.insert(0, SOURCE_ROOT)
 from details_cases import DETAILS_NEGATIVE, DETAILS_POSITIVE
 from gi.repository import Gio
 
-from src.markdown_parser import create_parser
+from src.markdown_parser import (
+    create_parser,
+    parse_front_matter_entries,
+    split_front_matter_lines,
+)
 from src.renderer import MarkdownRenderer
 
 # Collapsible sections are a narrow block-level extension. The parser keeps
 # arbitrary raw HTML disabled, and code/escaped/inline forms stay literal.
 assert create_parser().options["html"] is False
+
+# Leading YAML front matter is one token; the following Markdown is normal.
+front_parser = create_parser()
+front_tokens = front_parser.parse(
+    "---\ntitle: Hello\ntags: [a, b]\n---\n# Heading\n"
+)
+assert [token.type for token in front_tokens] == [
+    "front_matter",
+    "heading_open",
+    "inline",
+    "heading_close",
+], [token.type for token in front_tokens]
+assert front_tokens[0].content == "title: Hello\ntags: [a, b]"
+assert front_tokens[0].map == [0, 4]
+assert front_tokens[3].tag == "h1"
+
+# A `...` YAML end marker closes the same leading block.
+dots_tokens = front_parser.parse("---\ntitle: Hello\n...\n\nBody\n")
+assert dots_tokens[0].type == "front_matter"
+assert dots_tokens[0].content == "title: Hello"
+
+# Unclosed, indented, mid-document and non-delimiter leading lines stay normal
+# Markdown, as does anything inside fenced or indented code.
+for name, source in {
+    "unclosed": "---\ntitle: Hello\n# Heading\n",
+    "indented-opener": "  ---\ntitle: Hello\n---\n# Heading\n",
+    "mid-document": "# Heading\n\n---\ntitle: Hello\n---\n",
+    "opening-text": "--- note\ntitle: Hello\n---\n# Heading\n",
+    "long-opening": "----\ntitle: Hello\n----\n# Heading\n",
+    "indented-closer": "---\ntitle: Hello\n  ---\n# Heading\n",
+}.items():
+    tokens = front_parser.parse(source)
+    assert "front_matter" not in [token.type for token in tokens], name
+
+fenced_tokens = front_parser.parse("```\n---\ntitle: Hello\n---\n```\n")
+assert [token.type for token in fenced_tokens] == ["fence"]
+indented_tokens = front_parser.parse(
+    "    ---\n    title: Hello\n    ---\n"
+)
+assert [token.type for token in indented_tokens] == ["code_block"]
+
+# Simple key/value metadata is recognized without a YAML dependency; complex
+# shapes fall back to verbatim display.
+assert parse_front_matter_entries(
+    "title: Hello\ntags: [a, b]\n"
+) == [("title", "Hello"), ("tags", "[a, b]")]
+assert parse_front_matter_entries("title: <b>safe & sound</b>") == [
+    ("title", "<b>safe & sound</b>")
+]
+assert parse_front_matter_entries("tags:\n  - a\n  - b\n") is None
+assert parse_front_matter_entries("title: Hello # comment\n") == [
+    ("title", "Hello # comment")
+]
+assert split_front_matter_lines(["---", "title: x", "...", "# Body"])[0] == [
+    "---",
+    "title: x",
+    "...",
+]
 for opener in ("<details>", "<details   >"):
     tokens = create_parser().parse(
         f"{opener}\n<summary>More</summary>\n\nbody\n\n</details>\n"

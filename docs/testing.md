@@ -113,10 +113,12 @@ Headless tests cover pure logic and file/resource behavior:
   recent-file ordering
 - external-change event classification and self-save filtering
 - spell-check language choice and missing-backend fallback
-- parser output, escaped Pango markup, path containment and underline nesting
-- standalone HTML and PDF export, extension handling, figures and print rules,
-  full-width PDF table grids, repeated table headers, row splitting,
-  page-spanning quote bars, and cleanup on failure
+- parser output, leading YAML front matter tokens and metadata parsing,
+  escaped Pango markup, path containment and underline nesting
+- standalone HTML and PDF export, front matter metadata and fallback blocks,
+  extension handling, figures and print rules, full-width PDF table grids,
+  repeated table headers, row splitting, page-spanning quote bars, and cleanup
+  on failure
 - packaged GResource content, icons, demo, UI files, plugin D-Bus XML, and the
   Meson source list
 - plugin manifest validation, duplicate/traversal rejection, explicit

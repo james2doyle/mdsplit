@@ -15,6 +15,27 @@ The preview uses the composite GFM plugin from `mdit-py-plugins`:
 - Underline with `<u>...</u>` (the only inline raw HTML tag interpreted)
 - Collapsible block-level `<details>` sections with `<summary>` labels and
   optional `open`
+- Leading YAML front matter metadata (see below)
+
+## YAML front matter
+
+A single YAML front matter block at the very start of the document is
+recognized as metadata: a column-zero `---` opening line closed by a
+column-zero `---` or `...` line. Only the first block at the start qualifies.
+Unclosed blocks, indented or mid-document `---`, and `---` inside fenced or
+indented code remain ordinary Markdown.
+
+In the preview, simple `key: value` entries become a compact read-only
+metadata card. Complex YAML (nested mappings or lists, comments, continuation
+lines) falls back to a verbatim monospace block; no YAML parser or raw HTML is
+used, and every fragment is escaped. HTML and PDF exports use the same
+metadata card/table or monospace fallback rather than a horizontal rule and
+fake heading. TOML `+++` front matter is not supported.
+
+The formatter preserves the front matter lines and delimiters verbatim and
+does not reflow YAML; it only normalizes the blank line separating front matter
+from the body. Document word count and reading time still count the raw editor
+text, including front matter, consistent with selection statistics.
 
 ## Collapsible sections
 

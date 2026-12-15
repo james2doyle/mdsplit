@@ -14,13 +14,12 @@ import re
 import unicodedata
 from dataclasses import dataclass
 
-from .markdown_parser import create_parser
+from .markdown_parser import create_parser, split_front_matter_lines
 
 # A manual format applies directly up to this many changed lines. Larger
 # changes show a confirmation dialog with a diff preview.
 CONFIRM_CHANGE_LINES = 6
 
-_FRONT_MATTER_DELIMITERS = {"---", "..."}
 _ATX_RE = re.compile(r"^( {0,3})(#{1,6})(?:[ \t]+(.*))?$")
 _ATX_CLOSING_RE = re.compile(r"[ \t]+#+$")
 _LIST_ITEM_RE = re.compile(
@@ -51,15 +50,6 @@ class ChangeSummary:
     @property
     def changed(self) -> bool:
         return self.changed_lines > 0
-
-
-def _split_front_matter(lines: list[str]) -> tuple[list[str], list[str]]:
-    if not lines or lines[0].strip() != "---":
-        return [], lines
-    for index in range(1, len(lines)):
-        if lines[index].strip() in _FRONT_MATTER_DELIMITERS:
-            return lines[: index + 1], lines[index + 1 :]
-    return [], lines
 
 
 def _longest_run(text: str, character: str) -> int:
@@ -375,7 +365,7 @@ def format_markdown(
     if not text:
         return ""
     lines = text.split("\n")
-    front_matter, body_lines = _split_front_matter(lines)
+    front_matter, body_lines = split_front_matter_lines(lines)
     body = _format_body(
         "\n".join(body_lines), ensure_final_newline=ensure_final_newline
     )

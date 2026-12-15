@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import re
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 _VENDOR = Path(__file__).resolve().parent / "vendor"
@@ -19,6 +19,10 @@ from markdown_it.token import Token
 from mdit_py_plugins.gfm import gfm_plugin
 
 _UNDERLINE_TAG = re.compile(r"<(/?)u>")
+_FRONT_MATTER_CLOSE = frozenset({"---", "..."})
+_SIMPLE_FRONT_MATTER_ENTRY = re.compile(
+    r"^([A-Za-z0-9_.-]+)[ \t]*:(?:[ \t]+(.*))?$"
+)
 
 # Deliberately narrow: only block-level details/summary constructs are
 # promoted. Arbitrary raw HTML stays disabled in the parser.
@@ -31,6 +35,44 @@ _FENCE_OPEN = re.compile(r"(`{3,}|~{3,})(.*)")
 _RAW_HTML_OPEN = re.compile(r"<([A-Za-z][^<>]*)>")
 _RAW_HTML_CLOSE = re.compile(r"</([A-Za-z][^<>]*)>")
 _NON_WRAPPER_TAGS = frozenset({"details", "summary", "u"})
+
+
+def split_front_matter_lines(
+    lines: Sequence[str],
+) -> tuple[list[str], list[str]]:
+    """Split leading YAML front matter from Markdown body lines.
+
+    Shared by the parser rule and the formatter so both recognize exactly the
+    same block: a column-zero ``---`` opener on the first line (trailing spaces
+    allowed) closed by a column-zero ``---`` or ``...`` line. Unclosed blocks
+    are not front matter.
+    """
+    if not lines or lines[0].rstrip(" \t\r") != "---":
+        return [], list(lines)
+    for index in range(1, len(lines)):
+        if lines[index].rstrip(" \t\r") in _FRONT_MATTER_CLOSE:
+            return list(lines[: index + 1]), list(lines[index + 1 :])
+    return [], list(lines)
+
+
+def parse_front_matter_entries(
+    content: str,
+) -> list[tuple[str, str]] | None:
+    """Return simple top-level ``key: value`` pairs, or ``None`` when complex.
+
+    This is intentionally not a YAML parser: nested mappings/lists, comments,
+    indented continuation lines and other non-simple shapes fall back to a
+    verbatim monospace block in the preview and exporters.
+    """
+    entries: list[tuple[str, str]] = []
+    for line in content.splitlines():
+        if not line.strip():
+            continue
+        match = _SIMPLE_FRONT_MATTER_ENTRY.fullmatch(line)
+        if match is None:
+            return None
+        entries.append((match.group(1), (match.group(2) or "").strip()))
+    return entries
 
 
 def _line_text(state: StateBlock, line: int) -> str:
@@ -241,6 +283,49 @@ def _details_plugin(md: MarkdownIt) -> None:
         {"alt": ["paragraph", "reference", "blockquote", "list"]},
     )
 
+
+def _front_matter_block(
+    state: StateBlock, start_line: int, end_line: int, silent: bool
+) -> bool:
+    """Recognize one leading YAML front matter block at the document start."""
+    if (
+        start_line != 0
+        or state.blkIndent != 0
+        or state.sCount[0] != 0
+        or not state.src.startswith("---")
+    ):
+        return False
+    front_matter, _body = split_front_matter_lines(state.src.split("\n"))
+    if not front_matter:
+        return False
+    if silent:
+        return True
+
+    close_line = len(front_matter) - 1
+    old_parent = state.parentType
+    old_line_max = state.lineMax
+    state.parentType = "container"
+    state.lineMax = close_line
+    token = state.push("front_matter", "", 0)
+    token.hidden = True
+    token.markup = "---"
+    token.content = "\n".join(front_matter[1:-1])
+    token.block = True
+    token.map = [0, len(front_matter)]
+    state.parentType = old_parent
+    state.lineMax = old_line_max
+    state.line = len(front_matter)
+    return True
+
+
+def _front_matter_plugin(md: MarkdownIt) -> None:
+    md.block.ruler.before(
+        "table",
+        "front_matter",
+        _front_matter_block,
+        {"alt": ["paragraph", "reference", "blockquote", "list"]},
+    )
+
 # Markup that the preview and export emit for inline constructs. `<u>` tags are
 # only promoted when they interleave with these without crossing them.
 _STRUCTURAL_TAGS = {
@@ -320,5 +405,6 @@ def create_parser() -> MarkdownIt:
         },
     )
     gfm_plugin(parser, tasklists_editable=False)
+    _front_matter_plugin(parser)
     _details_plugin(parser)
     return parser

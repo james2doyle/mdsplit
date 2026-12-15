@@ -44,7 +44,11 @@ from markdown_it.token import Token
 from . import code_highlight
 from .image_policy import MAX_IMAGE_BYTES as _MAX_IMAGE_BYTES
 from .image_policy import MAX_IMAGE_PIXELS as _MAX_IMAGE_PIXELS
-from .markdown_parser import create_parser, has_valid_underline_inline
+from .markdown_parser import (
+    create_parser,
+    has_valid_underline_inline,
+    parse_front_matter_entries,
+)
 from .pango_markup import pango_safe_markup
 from .paths import contained_file, document_root, resolve_link
 
@@ -295,6 +299,11 @@ class MarkdownRenderer:
             elif kind == "details_open":
                 widget, i = self._render_details(tokens, i)
                 widgets.append(widget)
+            elif kind == "front_matter":
+                widget = self._render_front_matter(token)
+                if widget is not None:
+                    widgets.append(widget)
+                i += 1
             elif kind == "table_open":
                 widget, i = self._render_table(tokens, i)
                 widgets.append(widget)
@@ -540,6 +549,46 @@ class MarkdownRenderer:
         self, expander: Gtk.Expander, _pspec, key: str
     ) -> None:
         self._details_expanded[key] = expander.get_expanded()
+
+    def _render_front_matter(self, token: Token) -> Gtk.Widget | None:
+        content = token.content.rstrip("\n")
+        entries = parse_front_matter_entries(content)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        box.add_css_class("md-frontmatter")
+        box.set_hexpand(True)
+
+        if entries is None:
+            if not content.strip():
+                return None
+            markup = '<span font_family="monospace">{}</span>'.format(
+                _escape(content)
+            )
+            label = self._make_label(markup)
+            label.add_css_class("md-frontmatter-code")
+            box.append(label)
+            return box
+        if not entries:
+            return None
+
+        grid = Gtk.Grid()
+        grid.set_column_spacing(12)
+        grid.set_row_spacing(4)
+        grid.set_column_homogeneous(False)
+        grid.add_css_class("md-frontmatter-grid")
+        for row, (key, value) in enumerate(entries):
+            key_label = self._make_label(_escape(key))
+            key_label.set_wrap(False)
+            key_label.set_valign(Gtk.Align.START)
+            key_label.add_css_class("md-frontmatter-key")
+            value_label = self._make_label(_escape(value))
+            value_label.set_hexpand(True)
+            value_label.set_halign(Gtk.Align.FILL)
+            value_label.set_valign(Gtk.Align.START)
+            value_label.add_css_class("md-frontmatter-value")
+            grid.attach(key_label, 0, row, 1, 1)
+            grid.attach(value_label, 1, row, 1, 1)
+        box.append(grid)
+        return box
 
     def _render_table(self, tokens: list[Token], start: int) -> tuple[Gtk.Widget, int]:
         close = self._find_close(tokens, start, "table_open", "table_close")

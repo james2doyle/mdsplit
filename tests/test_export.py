@@ -201,6 +201,51 @@ with tempfile.TemporaryDirectory() as tmp:
         assert "&lt;details" in body, (name, body)
         assert "<script>" not in body, (name, body)
 
+    # Front matter renders as metadata in HTML instead of an hr + fake h2.
+    front_body = exported_body(
+        render_html(
+            "---\n"
+            'title: <Hello> & "world"\n'
+            "tags: [a, b]\n"
+            "---\n"
+            "# Heading\n",
+            title="Front matter",
+        )
+    )
+    assert '<table class="md-frontmatter">' in front_body, front_body
+    assert "&lt;Hello&gt; &amp; &quot;world&quot;" in front_body, front_body
+    assert "[a, b]" in front_body, front_body
+    assert "<h1>Heading</h1>" in front_body, front_body
+    assert "<hr>" not in front_body, front_body
+    assert "<h2>" not in front_body, front_body
+
+    complex_front = exported_body(
+        render_html(
+            "---\n"
+            "tags:\n"
+            "  - <script>alert(1)</script>\n"
+            "---\n"
+            "Body\n",
+            title="Complex front matter",
+        )
+    )
+    assert (
+        'class="md-frontmatter md-frontmatter-code"' in complex_front
+    ), complex_front
+    assert "&lt;script&gt;alert(1)&lt;/script&gt;" in complex_front
+    assert "<script>alert(1)" not in complex_front
+    assert "<hr>" not in complex_front
+    assert "<h2>" not in complex_front
+    assert "<p>Body</p>" in complex_front
+
+    for source in (
+        "---\nkey: value\n# Heading\n",
+        "# Heading\n\n---\nkey: value\n---\n",
+        "```\n---\nkey: value\n---\n```\n",
+    ):
+        body = exported_body(render_html(source, title="No metadata"))
+        assert "md-frontmatter" not in body, (source, body)
+
     pdf = root / "export.pdf"
     pages = write_pdf(
         "# PDF title\n\n"
@@ -344,6 +389,52 @@ with tempfile.TemporaryDirectory() as tmp:
     assert "<details>" in pdf_code, pdf_code
     assert "<summary>More</summary>" in pdf_code, pdf_code
     assert details_pdf.read_bytes().startswith(b"%PDF")
+
+    # PDF front matter uses metadata rows for simple YAML and a code block for
+    # complex YAML, never the old hr + fake heading rendering.
+    def capture_front_pdf(source):
+        captured_text: list[str] = []
+        captured_code: list[str] = []
+        original_draw_text = exporting_module._PdfWriter._draw_text
+        original_draw_code = exporting_module._PdfWriter._draw_code
+
+        def record_text(self, markup, **kwargs):
+            captured_text.append(markup)
+            return original_draw_text(self, markup, **kwargs)
+
+        def record_code(self, text, indent):
+            captured_code.append(text)
+            return original_draw_code(self, text, indent)
+
+        exporting_module._PdfWriter._draw_text = record_text
+        exporting_module._PdfWriter._draw_code = record_code
+        try:
+            write_pdf(source, root / "front-matter.pdf", title="Front matter")
+        finally:
+            exporting_module._PdfWriter._draw_text = original_draw_text
+            exporting_module._PdfWriter._draw_code = original_draw_code
+        return "\n".join(captured_text), "\n".join(captured_code)
+
+    simple_front_text, simple_front_code = capture_front_pdf(
+        "---\ntitle: <Hello> & \"world\"\ntags: [a, b]\n---\n# Heading\n"
+    )
+    assert "<b>title</b>: &lt;Hello&gt; &amp; &quot;world&quot;" in (
+        simple_front_text
+    ), simple_front_text
+    assert "<b>tags</b>: [a, b]" in simple_front_text, simple_front_text
+    assert "Heading" in simple_front_text, simple_front_text
+    assert simple_front_code == "", simple_front_code
+    assert (root / "front-matter.pdf").read_bytes().startswith(b"%PDF")
+
+    complex_front_text, complex_front_code = capture_front_pdf(
+        "---\ntags:\n  - <script>one</script>\n---\nBody\n"
+    )
+    assert "tags:" in complex_front_code, complex_front_code
+    assert "  - <script>one</script>" in complex_front_code, (
+        complex_front_code
+    )
+    assert "Body" in complex_front_text, complex_front_text
+    assert (root / "front-matter.pdf").read_bytes().startswith(b"%PDF")
 
     # Tables become a real grid: full content width, header fill and
     # borders, per-column alignment, and a repeated header on later pages.

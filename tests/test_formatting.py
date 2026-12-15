@@ -9,7 +9,7 @@ sys.path.insert(0, SOURCE_ROOT)
 from details_cases import DETAILS_NEGATIVE, DETAILS_POSITIVE
 
 from src.formatting import format_markdown, summarize_changes
-from src.markdown_parser import create_parser
+from src.markdown_parser import create_parser, split_front_matter_lines
 
 # Headings, list spacing, task markers and block quotes normalize in place.
 source = "\n".join(
@@ -128,6 +128,54 @@ assert format_markdown(front_matter) == front_expected, format_markdown(
     front_matter
 )
 
+# The parser and formatter use the same delimiter rule: column-zero `---`
+# opening, closed by column-zero `---` or `...`; YAML content stays verbatim,
+# including trailing whitespace, comments and the `...` delimiter.
+dots_front = (
+    "---  \n"
+    'title:   "spaced"  \n'
+    "tags:\n"
+    "  - a  \n"
+    "...  \n"
+    "#  Body  #\n"
+)
+dots_expected = (
+    "---  \n"
+    'title:   "spaced"  \n'
+    "tags:\n"
+    "  - a  \n"
+    "...  \n"
+    "\n"
+    "# Body\n"
+)
+assert format_markdown(dots_front) == dots_expected, format_markdown(dots_front)
+assert format_markdown("---\ntitle: X\n---") == "---\ntitle: X\n---\n"
+assert (
+    format_markdown(
+        "---\ntitle: X\n---", ensure_final_newline=False
+    )
+    == "---\ntitle: X\n---"
+)
+
+for source, expected in {
+    "---\na: 1\n---\n": True,
+    "---\na: 1\n...\n": True,
+    "---\na: 1\n": False,
+    "  ---\na: 1\n---\n": False,
+    "----\na: 1\n----\n": False,
+    "--- note\na: 1\n---\n": False,
+    "---\na: 1\n  ---\n": False,
+    "# Heading\n\n---\na: 1\n---\n": False,
+    "```\n---\na: 1\n---\n```\n": False,
+}.items():
+    parser_has = any(
+        token.type == "front_matter"
+        for token in create_parser().parse(source)
+    )
+    formatter_has = bool(split_front_matter_lines(source.split("\n"))[0])
+    assert parser_has is expected, (source, parser_has)
+    assert formatter_has is expected, (source, formatter_has)
+
 # Tables align columns and separator rows without changing cell contents.
 table = "\n".join(
     [
@@ -165,6 +213,7 @@ for document in (
     source,
     table,
     front_matter,
+    dots_front,
     code_source,
     escaped_table,
     "#  Title  #\n\n*   item\n",

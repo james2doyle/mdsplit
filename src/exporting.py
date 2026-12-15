@@ -34,7 +34,11 @@ except (ImportError, ValueError):
 
 import cairo
 
-from .markdown_parser import create_parser, has_valid_underline_inline
+from .markdown_parser import (
+    create_parser,
+    has_valid_underline_inline,
+    parse_front_matter_entries,
+)
 from .pango_markup import pango_safe_markup
 from .paths import contained_file, document_root
 from .renderer import MarkdownRenderer
@@ -338,6 +342,31 @@ def _sole_image_inline(tokens: list[Token], index: int) -> Token | None:
     return None
 
 
+def _front_matter_html(content: str) -> str:
+    content = content.rstrip("\n")
+    entries = parse_front_matter_entries(content)
+    if entries is None:
+        if not content.strip():
+            return ""
+        escaped = html.escape(content, quote=False)
+        return (
+            '<pre class="md-frontmatter md-frontmatter-code"><code>'
+            f"{escaped}</code></pre>\n"
+        )
+    if not entries:
+        return ""
+    rows = "\n".join(
+        '<tr><th scope="row">{}</th><td>{}</td></tr>'.format(
+            html.escape(key, quote=True), html.escape(value, quote=True)
+        )
+        for key, value in entries
+    )
+    return (
+        '<table class="md-frontmatter">\n'
+        f"<tbody>\n{rows}\n</tbody>\n</table>\n"
+    )
+
+
 def render_html(
     text: str,
     *,
@@ -407,6 +436,9 @@ def render_html(
     def summary_close_rule(_tokens, _idx, _options, _env):
         return "</summary>\n"
 
+    def front_matter_rule(tokens, idx, _options, _env):
+        return _front_matter_html(tokens[idx].content)
+
     parser.renderer.rules["image"] = image_rule
     parser.renderer.rules["link_open"] = link_rule
     parser.renderer.rules["text"] = _text_rule
@@ -416,6 +448,7 @@ def render_html(
     parser.renderer.rules["details_close"] = details_close_rule
     parser.renderer.rules["summary_open"] = summary_open_rule
     parser.renderer.rules["summary_close"] = summary_close_rule
+    parser.renderer.rules["front_matter"] = front_matter_rule
 
     tokens = parser.parse(text)
 
@@ -789,6 +822,10 @@ class _PdfWriter:
             elif kind == "details_open":
                 index = self._details(tokens, index, indent)
                 first_prefix = None
+            elif kind == "front_matter":
+                self._front_matter(token, indent)
+                index += 1
+                first_prefix = None
             elif kind in ("fence", "code_block"):
                 self._draw_code(token.content, indent)
                 index += 1
@@ -850,6 +887,27 @@ class _PdfWriter:
         finally:
             self._end_bar()
         return close + 1
+
+    def _front_matter(self, token: Token, indent: float) -> None:
+        content = token.content.rstrip("\n")
+        entries = parse_front_matter_entries(content)
+        if entries is None:
+            if content.strip():
+                self._draw_code(content, indent)
+            return
+        if not entries:
+            return
+        self.y += 2
+        self._start_bar(indent + 1, _ACCENT_COLOR)
+        try:
+            for key, value in entries:
+                markup = f"<b>{GLib.markup_escape_text(key)}</b>"
+                if value:
+                    markup += f": {GLib.markup_escape_text(value)}"
+                self._draw_text(markup, indent=indent + 10, spacing_after=2)
+        finally:
+            self._end_bar()
+        self.y += 4
 
     def _list(
         self, tokens: list[Token], start: int, indent: float
