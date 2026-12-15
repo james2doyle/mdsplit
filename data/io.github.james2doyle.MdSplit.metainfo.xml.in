@@ -24,7 +24,7 @@
 
   <screenshots>
     <screenshot type="default">
-      <image type="source" width="1150" height="770">https://raw.githubusercontent.com/james2doyle/mdsplit/v2.2.0/docs/screenshot.png</image>
+      <image type="source" width="1150" height="770">https://raw.githubusercontent.com/james2doyle/mdsplit/v2.3.0/docs/screenshot.png</image>
       <caption>Markdown source and rendered preview side by side</caption>
     </screenshot>
   </screenshots>
@@ -70,6 +70,16 @@
   </branding>
 
   <releases>
+    <release version="2.3.0" date="2026-12-15">
+      <description translate="no">
+        <p>YAML front matter metadata and detached command-line launches.</p>
+        <ul>
+          <li>Leading YAML front matter is recognized as metadata in the preview and in HTML and PDF export. Simple key/value entries render as a compact metadata card or table; complex YAML falls back to a monospace block. Front matter is preserved verbatim by formatting. TOML +++ front matter is not supported, and word counts still include raw front matter text.</li>
+          <li>Normal md_split GUI launches detach from the terminal and return the shell prompt immediately, for both fresh launches and forwarding files to a running instance. Help, --dbus-help, --gapplication-service, unknown options and conflicting options stay in the foreground; the Flatpak wrapper detaches launches and upgrades older wrappers; MD_SPLIT_DETACHED=1 forces a foreground launch.</li>
+          <li>Flatpak update: flatpak update --user io.github.james2doyle.MdSplit</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.2.0" date="2026-12-10">
       <description translate="no">
         <p>Plugin PATH fix for per-user installs under Flatpak (issue #4).</p>
