@@ -47,6 +47,12 @@ with tempfile.TemporaryDirectory() as tmp:
             assert launcher.spawn_markdown_instance(uri_for(doc)) is True
             popen.assert_called_once()
             assert popen.call_args.kwargs.get("start_new_session") is True
+            assert (
+                popen.call_args.kwargs.get("env", {}).get(
+                    "MD_SPLIT_DETACHED"
+                )
+                == "1"
+            )
 
     # Non-markdown targets keep the regular launcher behaviour.
     with mock.patch.object(
@@ -94,6 +100,7 @@ with mock.patch.dict(os.environ, {"APPDIR": "/tmp/host-app"}):
 launcher_source = (Path(SOURCE_ROOT) / "src" / "md_split.in").read_text(
     encoding="utf-8"
 )
+assert "cli_launch.detach_self(sys.argv" in launcher_source
 launcher_source = launcher_source.split("if __name__ == '__main__':")[0]
 launcher_source = (
     launcher_source.replace("@VERSION@", "test")

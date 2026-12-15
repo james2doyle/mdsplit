@@ -241,7 +241,7 @@ jobs:
           set +e
           DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent \
             GDK_BACKEND=x11 GTK_IM_MODULE=gtk-im-context-simple \
-            NO_AT_BRIDGE=1 \
+            NO_AT_BRIDGE=1 MD_SPLIT_DETACHED=1 \
             timeout 10s xvfb-run --auto-servernum \
             ./squashfs-root/AppRun examples/demo.md \
             >/tmp/appimage-gui.log 2>&1

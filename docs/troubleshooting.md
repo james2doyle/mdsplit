@@ -83,10 +83,13 @@ filter while debugging.
 
 ## Collect Python debug logs
 
-Run the app with `MD_SPLIT_DEBUG=1` to enable Python `DEBUG` logging:
+Run the app with `MD_SPLIT_DEBUG=1` to enable Python `DEBUG` logging. Normal
+launches detach and discard stdio, so set `MD_SPLIT_DETACHED=1` to keep the
+process attached when capturing logs:
 
 ```sh
-MD_SPLIT_DEBUG=1 ./build-install/bin/md_split examples/demo.md
+MD_SPLIT_DETACHED=1 MD_SPLIT_DEBUG=1 \
+  ./build-install/bin/md_split examples/demo.md
 ```
 
 `G_MESSAGES_DEBUG` controls GLib's own log domains and does not change the
@@ -190,19 +193,28 @@ flatpak run --no-documents-portal io.github.james2doyle.MdSplit --dbus-help
 
 Flatpak exports the app ID, not a `md_split` name. In **Preferences → Command
 line → Install `md_split` command** (Flatpak only), install an executable
-`~/.local/bin/md_split` wrapper:
+`~/.local/bin/md_split` wrapper. It detaches normal GUI/file launches with
+`setsid` and redirected stdio, so the shell prompt returns immediately:
 
 ```sh
 #!/bin/sh
+# normal GUI/file launches (with or without options/FILE, incl. --new-instance)
+setsid flatpak run io.github.james2doyle.MdSplit "$@" \
+  </dev/null >/dev/null 2>&1 &
+# help, --dbus-help, --gapplication-service, unknown/conflicting options:
 exec flatpak run io.github.james2doyle.MdSplit "$@"
 ```
 
 `md_split README.md` then works from a directory under `$HOME`; outside-home
-paths still follow the Flatpak access rules above. `md_split --dbus-help`,
-`md_split --help`, `md_split --gapplication-service`, file args and env
-(incl. `MD_SPLIT_AGENT_READ_ONLY=1`) pass through unchanged; D-Bus identity is
-unchanged. Flatpak service mode requires `--socket=session-bus`, packaged in
-the app; if using `flatpak run` directly, put it before the app id:
+paths still follow the Flatpak access rules above. Options, relative paths,
+environment (incl. `MD_SPLIT_AGENT_READ_ONLY=1`) and D-Bus identity pass
+through unchanged. `md_split --dbus-help`, `md_split --help`,
+`md_split --gapplication-service`, unknown options and conflicting option pairs
+stay in the foreground with their normal output and exit status. Set
+`MD_SPLIT_DETACHED=1` to force a foreground launch. Older generated wrappers
+are recognized and upgraded on install/update. Flatpak service mode requires
+`--socket=session-bus`, packaged in the app; if using `flatpak run` directly,
+put it before the app id:
 `flatpak run --socket=session-bus io.github.james2doyle.MdSplit --gapplication-service`.
 The `md_split` wrapper does not inject Flatpak options. `~/.local/bin` is created; the wrapper is written atomically, mode
 0755; an unrelated existing `md_split` is never overwritten; re-running updates

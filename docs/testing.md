@@ -51,6 +51,8 @@ xvfb-run --auto-servernum python3 scripts/test.py
 | Markdown markup | Headless |
 | Plugin manifest and registry | Headless |
 | Plugin process runner | Headless |
+| CLI detach decision | Headless |
+| CLI install | Headless |
 | Native Markdown renderer | Display |
 | Window smoke test | Display |
 | Application lifecycle | Display |
@@ -77,10 +79,10 @@ The Flatpak release job builds the bundle, installs it into a temporary
 
 The AppImage release job builds in an Ubuntu 26.04 container, extracts the
 artifact with `--appimage-extract`, checks `squashfs-root/AppRun --help`, and
-starts `examples/demo.md` under Xvfb. The launch is expected to keep running,
-so a timeout exit status is success. `scripts/build-appimage.sh` itself only
-builds and writes the artifact; run the extract-and-help check manually when
-testing outside CI.
+starts `examples/demo.md` under Xvfb with `MD_SPLIT_DETACHED=1`. The foreground
+launch is expected to keep running, so a timeout exit status is success.
+`scripts/build-appimage.sh` itself only builds and writes the artifact; run the
+extract-and-help check manually when testing outside CI.
 
 ## Sanitized environment
 

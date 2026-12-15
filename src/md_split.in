@@ -46,6 +46,15 @@ gettext.bindtextdomain('md_split', localedir)
 gettext.textdomain('md_split')
 
 if __name__ == '__main__':
+    from md_split import cli_launch
+
+    try:
+        if cli_launch.detach_self(sys.argv, os.path.abspath(__file__)):
+            sys.exit(0)
+    except OSError as error:
+        print(cli_launch.detach_error_message(error), file=sys.stderr)
+        sys.exit(1)
+
     import gi
 
     gi.require_version('Gio', '2.0')

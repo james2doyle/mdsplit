@@ -42,6 +42,7 @@ md_split_sources = [
   '__init__.py',
   'agent_dbus.py',
   'cli_install.py',
+  'cli_launch.py',
   'code_highlight.py',
   'document.py',
   'editing.py',
@@ -159,6 +160,8 @@ test('CLI options', python3, args: [files('../tests/test_cli.py')],
   depends: test_schemas,
   env: test_env)
 test('CLI install', python3, args: [files('../tests/test_cli_install.py')],
+  env: test_env)
+test('CLI detach decision', python3, args: [files('../tests/test_cli_launch.py')],
   env: test_env)
 test('Flatpak service mode', python3, args: [files('../tests/test_flatpak_service.py')],
   env: test_env)

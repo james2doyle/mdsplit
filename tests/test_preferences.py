@@ -229,7 +229,9 @@ try:
     assert wait_for(lambda: os.path.exists(installed)), installed
     with open(installed, encoding="utf-8") as handle:
         body = handle.read()
-    assert body.startswith("#!/bin/sh\nexec flatpak run " + APP_ID)
+    assert body.startswith("#!/bin/sh\n")
+    assert "flatpak run " + APP_ID in body
+    assert "setsid flatpak run " + APP_ID in body
     assert '"$@"' in body
     assert os.stat(installed).st_mode & 0o111
 

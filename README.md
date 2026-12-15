@@ -31,8 +31,9 @@ flatpak update --user io.github.james2doyle.MdSplit
 
 For a friendly `md_split` command on `~/.local/bin`, use **Preferences →
 Command line → Install `md_split` command** (Flatpak). It writes an atomic
-`flatpak run io.github.james2doyle.MdSplit "$@"` wrapper; `md_split --help`,
-`md_split --dbus-help` and `md_split --gapplication-service` work; see
+`flatpak run io.github.james2doyle.MdSplit "$@"` wrapper that detaches normal
+GUI launches from the terminal; `md_split --help`, `md_split --dbus-help` and
+`md_split --gapplication-service` stay in the foreground; see
 [docs/troubleshooting.md](docs/troubleshooting.md).
 
 ## Features
@@ -182,6 +183,16 @@ md_split --help
 | `--new-instance` | | Start a separate process instead of reusing the running instance |
 | `--dbus-help` | | Print the native D-Bus agent API and copy-paste examples, then exit |
 | `-h`, `--help` | | Show the available options |
+
+Normal launches — with or without `FILE`, and including `--new-instance` —
+detach into a new session and return the shell prompt immediately while the
+app stays open in the background. This works for a fresh instance and for
+forwarding a file to an already running instance; options, relative paths
+against the caller's working directory, and `MD_SPLIT_AGENT_READ_ONLY` are
+preserved. `--help`, `--dbus-help`, `--gapplication-service`, unknown options
+and conflicting option pairs stay in the foreground with their normal output
+and exit status. Set `MD_SPLIT_DETACHED=1` to force a foreground launch (for
+example to capture debug logs).
 
 Examples:
 

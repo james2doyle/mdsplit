@@ -445,7 +445,8 @@ class MdSplitPreferencesDialog(Adw.PreferencesDialog):
             self.install_cli_row.set_subtitle(
                 _(
                     "Create ~/.local/bin/md_split (`flatpak run` wrapper); "
-                    "not on PATH? add ~/.local/bin. Passes all args, including "
+                    "not on PATH? add ~/.local/bin. Detaches normal launches; "
+                    "passes all args, including "
                     "`md_split --dbus-help`, `md_split --help`, "
                     "`md_split --gapplication-service`, and MD_SPLIT_AGENT_READ_ONLY."
                 )

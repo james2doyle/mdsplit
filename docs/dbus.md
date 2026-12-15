@@ -227,12 +227,14 @@ Service mode under Flatpak:
 
 ```sh
 md_split --gapplication-service
-# equivalent `md_split` wrapper: exec flatpak run io.github.james2doyle.MdSplit "$@"
+# `md_split` wrapper keeps service mode attached and passes args unchanged
 ```
 
 If `md_split` is not installed, call `flatpak run` directly. The `md_split`
 wrapper passes app args such as `--gapplication-service` unchanged but does not
-inject Flatpak sandbox options; the permission above is packaged. Fallback:
+inject Flatpak sandbox options; the permission above is packaged. Normal file
+launches detach; service mode, `--help`, `--dbus-help` and argument errors stay
+in the foreground. Fallback:
 
 ```sh
 flatpak run --socket=session-bus io.github.james2doyle.MdSplit --gapplication-service

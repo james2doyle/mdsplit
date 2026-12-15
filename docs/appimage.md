@@ -50,6 +50,10 @@ chmod +x dist/md_split-1.2.0-x86_64.AppImage
 ./dist/md_split-1.2.0-x86_64.AppImage examples/demo.md
 ```
 
+Normal GUI launches detach and return the prompt while the editor stays open.
+Set `MD_SPLIT_DETACHED=1` to keep the process attached for profiling or
+timeout-based smoke tests.
+
 Confirm the embedded runtime without mounting the payload:
 
 ```sh
@@ -71,9 +75,9 @@ Extract and check the launcher without a display:
 ./squashfs-root/AppRun --help
 ```
 
-The release workflow starts the extracted AppRun under Xvfb with
-`examples/demo.md` and treats a timeout as success, because the editor stays
-open until the user closes it.
+The release workflow starts the extracted AppRun under Xvfb in foreground mode
+(`MD_SPLIT_DETACHED=1`) with `examples/demo.md` and treats a timeout as
+success, because the editor stays open until the user closes it.
 
 ## Profiling
 
@@ -108,7 +112,7 @@ To include the window, renderer and first preview, start normally and capture
 stderr until the timeout stops it:
 
 ```sh
-PYTHONPROFILEIMPORTTIME=1 timeout 5s \
+PYTHONPROFILEIMPORTTIME=1 MD_SPLIT_DETACHED=1 timeout 5s \
   ./squashfs-root/AppRun examples/demo.md 2>importtime.txt
 ```
 
@@ -124,7 +128,7 @@ cost rather than first-run compilation.
 Python 3.14 runtime in the bundle. Sampling needs no changes to the AppDir:
 
 ```sh
-uvx py-spy record -o md-split.svg --rate 100 --duration 10 \
+MD_SPLIT_DETACHED=1 uvx py-spy record -o md-split.svg --rate 100 --duration 10 \
   -- ./squashfs-root/AppRun examples/demo.md
 ```
 
@@ -145,7 +149,7 @@ For rendering, layout and main-loop time, use Sysprof with the GTK trace
 points:
 
 ```sh
-sysprof-cli --gtk --use-trace-fd md-split.syscap -- \
+MD_SPLIT_DETACHED=1 sysprof-cli --gtk --use-trace-fd md-split.syscap -- \
   ./squashfs-root/AppRun examples/demo.md
 ```
 

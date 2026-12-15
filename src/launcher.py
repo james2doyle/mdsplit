@@ -17,6 +17,8 @@ import sys
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
+from .cli_launch import DETACHED_ENV
+
 log = logging.getLogger(__name__)
 
 _NEW_INSTANCE_FLAG = "--new-instance"
@@ -69,6 +71,10 @@ def spawn_markdown_instance(uri: str) -> bool:
     command = markdown_instance_command(uri)
     if command is None:
         return False
+    env = os.environ.copy()
+    # This process is already detached in a new session; tell the launcher not
+    # to spawn a second detached process that would briefly become a zombie.
+    env[DETACHED_ENV] = "1"
     try:
         subprocess.Popen(
             command,
@@ -76,6 +82,7 @@ def spawn_markdown_instance(uri: str) -> bool:
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
+            env=env,
         )
     except OSError as error:
         log.warning("Could not start new instance: %s", error)

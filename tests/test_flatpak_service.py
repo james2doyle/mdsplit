@@ -49,7 +49,9 @@ assert "'dbus-1' / 'services'" in data_meson, data_meson
 # from the packaged manifest, not from extra `flatpak run` options injected by
 # the wrapper. Direct `flatpak run --socket=session-bus ...` remains a fallback.
 wrapped = wrapper_text(APP_ID)
-assert wrapped == f"#!/bin/sh\nexec flatpak run {APP_ID} \"$@\"\n", wrapped
+assert wrapped.startswith("#!/bin/sh\n"), wrapped
+assert f"exec flatpak run {APP_ID} \"$@\"" in wrapped
+assert f"setsid flatpak run {APP_ID} \"$@\"" in wrapped
 assert "md_split --gapplication-service" not in wrapped  # pass-through via `"$@"`
 
 # Docs and service-mode help must match the packaged permission.
